@@ -252,10 +252,10 @@ describe("catalogueFor", () => {
     const lines: string[] = [];
     const seen = await catalogueFor(v, ACME, (line) => lines.push(line));
     expect(seen.issues.map((i) => i.id)).toEqual(["key:boom"]);
-    expect(seen.failures.map((f) => f.jobId).toSorted((a, b) => a - b)).toEqual([1, 2, 3]);
+    expect(seen.failures.map((f) => f.jobId).toSorted((a, b) => a - b)).toEqual([1, 2]);
     expect(seen.jobs.map((j) => j.jobId)).toEqual([1, 2]);
     expect(lines).toEqual([
-      `organisation ${ACME}'s catalogue skipped 2 malformed stored rows: issues (issue key:bad) signatures; jobs (repo acme/app, run 3 attempt 1, job 3) steps`,
+      `organisation ${ACME}'s catalogue skipped 2 malformed stored rows: jobs (repo acme/app, run 3 attempt 1, job 3) steps; issues (issue key:bad) signatures`,
     ]);
   });
 });

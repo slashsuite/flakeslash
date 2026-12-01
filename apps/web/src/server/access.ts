@@ -250,7 +250,8 @@ export async function orgsFor(viewer: Viewer): Promise<Org[]> {
  * One organisation's catalogue as the person may see it, as engine types: the failures, jobs and
  * compares of the repos they can view (a compare carries a private repo's file list), and the issues
  * with at least one of those failures. GitHub is asked only for the permissions. An issue or job row
- * whose JSON column is malformed is left out and logged, so one bad row does not hide the rest.
+ * whose JSON column is malformed is left out and logged, so one bad row does not hide the rest; a
+ * malformed job's failures leave with it.
  */
 export async function catalogueFor(
   viewer: Viewer,
@@ -265,17 +266,22 @@ export async function catalogueFor(
   ]);
   const repos = new Set([...failureRows, ...jobRows, ...compareRows].map((row) => row.repo));
   const viewable = new Set(await access(viewer, orgId, [...repos], "view"));
-  const failures = failureRows.filter((row) => viewable.has(row.repo)).map(failureFromRow);
-  const evidenced = new Set(failures.map((failure) => failure.issueId));
   const skipped: StoredRowError[] = [];
-  const issues = mapSkipping(
-    issueRows.filter((row) => evidenced.has(row.id)),
-    issueFromRow,
-    skipped,
-  );
   const jobs = mapSkipping(
     jobRows.filter((row) => viewable.has(row.repo)),
     jobFromRow,
+    skipped,
+  );
+  // A job skipped as malformed takes its failures with it, so ranking never sees a failure whose
+  // job is missing (it would still feed the issue's suspect links).
+  const read = new Set(jobs.map((job) => `${job.repo}#${job.jobId}`));
+  const failures = failureRows
+    .filter((row) => viewable.has(row.repo) && read.has(`${row.repo}#${row.jobId}`))
+    .map(failureFromRow);
+  const evidenced = new Set(failures.map((failure) => failure.issueId));
+  const issues = mapSkipping(
+    issueRows.filter((row) => evidenced.has(row.id)),
+    issueFromRow,
     skipped,
   );
   if (skipped.length > 0) log(skippedLine(`organisation ${orgId}'s catalogue`, skipped));
