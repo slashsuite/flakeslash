@@ -16,7 +16,7 @@
   "scripts": {
     "flakeslash": "bun packages/cli/src/index.ts",
     "typecheck": "moon run --concurrency 3 :typecheck",
-    "lint": "moon run --concurrency 3 :lint && knip",
+    "lint": "moon run --concurrency 3 :lint && knip && bun scripts/check-dashes.ts",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "test": "moon run --concurrency 3 :test",
