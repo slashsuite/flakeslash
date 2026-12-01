@@ -57,3 +57,23 @@ test("the signed-in page fits a phone's width", async ({ page }) => {
   const fits = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
   expect(fits).toBe(true);
 });
+
+test("each organisation says when it was last scanned, and what stops its scan", async ({
+  page,
+}) => {
+  await signIn(page);
+  const acme = section(page, "e2e-acme");
+  await expect(acme.getByText("Last scanned 1 hour ago.")).toBeVisible();
+  await expect(
+    acme.getByText(
+      "FlakeSlash cannot read Actions in e2e-acme/web. Give the App Actions read access.",
+    ),
+  ).toBeVisible();
+
+  const empty = section(page, "e2e-empty");
+  await expect(empty.getByText(/^Last scanned \d+ minutes ago\.$/)).toBeVisible();
+  await expect(empty.getByText("cannot read Actions in")).toHaveCount(0);
+  // The last batch ran as the seed was written, so the scan as a whole is fine.
+  await expect(page.getByText("Scanning has not run since")).toHaveCount(0);
+  await expect(page.getByText("The last scan could not run.")).toHaveCount(0);
+});

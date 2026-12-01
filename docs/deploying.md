@@ -105,6 +105,10 @@ Every batch first lists the App's installations, with two GitHub requests and tw
 each one, before any repo is scanned. An App installed on very many accounts therefore spends the
 whole budget on discovery: past about 99 installations no repo is scanned.
 
+Each batch also writes its own time and outcome to D1 (one statement, one row), and one more
+statement for each repo whose scan failed and each installation it skipped. The home page reads them
+for the notices below.
+
 ## Checking it
 
 After each production deploy, check the live commit from the repo checkout you deployed:
@@ -119,4 +123,49 @@ the edge catches up. A failure names the commit the page carries. Use the deploy
 Open `https://<host>`: it renders signed out. Sign in with GitHub and install the App on a few repos.
 Each batch (one every 10 minutes) scans a few repos, the one scanned longest ago first, so the catalogue fills over
 the next hours, and a long history takes several batches per repo. Workers Logs (on, through `observability`) show each
-batch's line, and any `exceededCpu` or D1 limit error.
+batch's line, and any `exceededCpu` or D1 limit error. The page itself says when a scan has gone
+wrong: see the next section.
+
+## When scanning goes wrong
+
+The home page says under each organisation's heading when it was last scanned, and adds a notice
+when something stops its scan. A notice above every organisation covers the scan as a whole. Each
+notice clears itself on the next batch that gets past the problem. Workers Logs hold the line each
+one comes from.
+
+**"FlakeSlash cannot read Actions in <repo>[, +N more]. Give the App Actions read access."**
+GitHub refused the App the repo's Actions history (a 403 or 404). In the App's settings (Settings,
+Developer settings, GitHub Apps, the App, Permissions & events), set Actions to Read-only and save.
+GitHub then asks each installation's owner to accept the new permission: open the installation
+(the account's Settings, Applications, Installed GitHub Apps, Configure) and accept it there. Until
+the owner accepts, the installation keeps its old permissions.
+
+**"Scanning <repo> failed on its last try."** The scan of that repo stopped for another reason, such
+as an outage at GitHub or a log it could not read. The batch carries on with the other repos, and the
+repo is tried again in a later batch. Look in Workers Logs for `scan of <repo> failed:`, which names the
+error. A notice that stays through several batches is a bug worth reporting with that line.
+
+**"The GitHub App installation is suspended."** The account's owner, or GitHub, suspended the
+installation, and the scan skips it. Unsuspend it from the installation's page (the account's
+Settings, Applications, Installed GitHub Apps, Configure).
+
+**"FlakeSlash could not get a token for this installation; it may have been removed."** GitHub
+listed the installation but refused it a token, or its repo list. Look in Workers Logs for
+`skipped installation <id>`. If the App was uninstalled or the installation is broken, install the
+App on the account again. A private key that no longer matches the App fails every installation at
+once: generate a new key in the App's settings and set it again with
+`bunx wrangler secret put GITHUB_APP_PRIVATE_KEY`.
+
+**"Last scanned <time>." keeps getting older, with no notice under it.** Batches still run, but
+GitHub no longer lists the App's installation on that account: the App was uninstalled, so the
+organisation's repos get no token and are not scanned. Install the App on the account again.
+
+**"Scanning has not run since <time>."** No batch has run for more than 30 minutes, while one should
+run every 10. Check that the Worker still has its cron triggers (the dashboard's Worker, Settings,
+Triggers, or `triggers.crons` in `wrangler.jsonc`, then deploy), and read Workers Logs around that
+time for an `exceededCpu` error, `the GitHub App is not configured` or `the hourly scan failed:`.
+
+**"The last scan could not run."** The last batch ran but could not list the App's installations,
+or stopped on an error. Workers Logs show `could not list the App's installations:` or
+`the hourly scan failed:` with the cause. A refused listing usually means `GITHUB_APP_ID` or
+`GITHUB_APP_PRIVATE_KEY` does not match the App, or GitHub was down.

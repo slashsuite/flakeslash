@@ -8,6 +8,9 @@
  * - B fails on one commit of `e2e`, flaky;
  * - C fails on two commits of `lint` and never passes: not a flake candidate;
  * - D is flaky on `build`, and dismissed.
+ *
+ * Scan health: the App cannot read Actions in `e2e-acme/web`; `e2e-empty/site` scanned cleanly a few
+ * minutes ago; the last batch ran as the seed was written.
  */
 import { writeFileSync } from "node:fs";
 
@@ -107,9 +110,30 @@ const statements = [
     type: "Organization",
     created_at: at(24 * 40),
   }),
-  ...["e2e-acme/app", "e2e-acme/web"].map((name) =>
-    insert("repos", { org_id: ACME, name, added_at: at(24 * 40), scanned_at: at(1) }),
-  ),
+  insert("repos", {
+    org_id: ACME,
+    name: "e2e-acme/app",
+    added_at: at(24 * 40),
+    scanned_at: at(1),
+  }),
+  insert("repos", {
+    org_id: ACME,
+    name: "e2e-acme/web",
+    added_at: at(24 * 40),
+    scanned_at: at(1),
+    last_error: "no-actions-read",
+    last_error_at: at(1),
+  }),
+  insert("repos", {
+    org_id: EMPTY,
+    name: "e2e-empty/site",
+    added_at: at(24 * 40),
+    scanned_at: at(0.2),
+  }),
+  insert("app_meta", {
+    key: "scan_batch",
+    value: JSON.stringify({ at: at(0), error: null }),
+  }),
   ...ISSUES.map((issue) =>
     insert("issues", { org_id: ACME, ...issue, kind: "test", signatures: "[]", explanation: null }),
   ),

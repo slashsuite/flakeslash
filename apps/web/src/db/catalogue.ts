@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import type { Db } from "./db.ts";
-import { compares, failures, issues, jobs } from "./schema.ts";
+import { appMeta, compares, failures, issues, jobs, organisations, repos } from "./schema.ts";
 import { real } from "./synthetic.ts";
 
 // Every query that reads data a person sees filters by organisation (`org_id`) and by `real()`, so
@@ -36,4 +36,28 @@ export function readCompares(db: Db, orgId: number) {
     .select()
     .from(compares)
     .where(and(eq(compares.orgId, orgId), real(compares.isSmoke)));
+}
+
+/**
+ * One organisation's scan health (`src/scan/health.ts`): why its installation was skipped, if it was,
+ * and each of its real repos with when it was last scanned and why that turn failed, if it did.
+ */
+export async function readOrgHealth(db: Db, orgId: number) {
+  const [[org], repoRows] = await Promise.all([
+    db
+      .select({ installError: organisations.installError })
+      .from(organisations)
+      .where(and(eq(organisations.id, orgId), real(organisations.isSmoke))),
+    db
+      .select({ name: repos.name, scannedAt: repos.scannedAt, lastError: repos.lastError })
+      .from(repos)
+      .where(and(eq(repos.orgId, orgId), real(repos.isSmoke))),
+  ]);
+  return { installError: org?.installError ?? null, repos: repoRows };
+}
+
+/** The `app_meta` value of the scan's last batch, or undefined before the first. */
+export async function readScanBatch(db: Db, key: string): Promise<string | undefined> {
+  const [row] = await db.select({ value: appMeta.value }).from(appMeta).where(eq(appMeta.key, key));
+  return row?.value;
 }

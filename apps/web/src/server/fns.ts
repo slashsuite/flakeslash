@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { catalogueFor, orgsFor } from "./access.ts";
+import { catalogueFor, healthFor, orgsFor, scanBatchFor } from "./access.ts";
 import { rankCatalogue, type RankedEntry } from "./rank.ts";
 import { viewer } from "./session.ts";
 
@@ -30,22 +30,28 @@ export type CatalogueEntry = ReturnType<typeof entryOf>;
 
 /**
  * For each organisation the signed-in person reaches, its flake candidates in the repos they can
- * read, ranked as the CLI ranks them, and its dismissed issues. Null when nobody is signed in.
+ * read, ranked as the CLI ranks them, its dismissed issues and its scan health; with the scan's last
+ * batch and the server's `now`, which the page words times against. Null when nobody is signed in.
  */
 export const getCatalogue = createServerFn({ method: "GET" }).handler(async () => {
   const signedIn = await viewer();
   if (!signedIn) return null;
   const now = new Date().toISOString();
-  const orgs = await orgsFor(signedIn);
-  return Promise.all(
-    orgs.map(async (org) => {
-      const ranking = await rankCatalogue(await catalogueFor(signedIn, org.id), now);
+  const [reached, batch] = await Promise.all([orgsFor(signedIn), scanBatchFor(signedIn)]);
+  const orgs = await Promise.all(
+    reached.map(async (org) => {
+      const [ranking, health] = await Promise.all([
+        catalogueFor(signedIn, org.id).then((rows) => rankCatalogue(rows, now)),
+        healthFor(signedIn, org.id),
+      ]);
       return {
         login: org.login,
         ranked: ranking.ranked.map(entryOf),
         unranked: ranking.unranked,
         dismissed: ranking.dismissed.map((issue) => ({ id: issue.id, name: issue.name })),
+        health,
       };
     }),
   );
+  return { now, batch, orgs };
 });

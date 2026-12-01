@@ -15,6 +15,7 @@ import { log as workerLog } from "#/server/log.ts";
 import { budgeted, type Budgeted } from "./budget.ts";
 import { capStatements, d1CapOf, isCapReached } from "./d1-cap.ts";
 import { discover } from "./discover.ts";
+import { markRepo, recordBatch } from "./health.ts";
 
 const { repos } = schema;
 
@@ -90,8 +91,8 @@ async function turns(db: BatchDb, tokens: Map<number, string>, cap: number): Pro
 /**
  * Scans one repo: "cut" when a rate limit (real or the budget's) cut it short, "cap" when D1's statement
  * cap stopped it ("cap-before-turn" when that was before the turn was taken, so nothing was read), else
- * "done". Any other throw is logged. The
- * repo takes its turn (goes to the back of the rotation) before the scan, so a scan that ends the
+ * "done". Any other throw is logged and stored as the repo's `last_error`, which taking the turn
+ * clears. The repo takes its turn (goes to the back of the rotation) before the scan, so a scan that ends the
  * invocation, as D1's statement cap does, has still had it, and one repo never starves the rest.
  */
 async function scanTurn(
@@ -105,7 +106,7 @@ async function scanTurn(
   try {
     await q
       .update(repos)
-      .set({ scannedAt: deps.now.toISOString() })
+      .set({ scannedAt: deps.now.toISOString(), lastError: null, lastErrorAt: null })
       .where(and(eq(repos.orgId, turn.orgId), eq(repos.name, turn.name)));
     turnTaken = true;
     const scan = await scanRepo({
@@ -121,7 +122,18 @@ async function scanTurn(
     // Any other failure to take the turn is D1's, and ends the batch (`scheduled` logs it).
     if (!turnTaken) throw error;
     deps.log(`scan of ${turn.name} failed: ${message(error)}`);
+    return storeFailure(q, turn, error, deps.now);
+  }
+}
+
+/** Stores why a turn failed: "cap" when D1's cap refused that write too, else "done". */
+async function storeFailure(q: Db, turn: Turn, error: unknown, now: Date): Promise<"done" | "cap"> {
+  try {
+    await markRepo(q, turn, error, now.toISOString());
     return "done";
+  } catch (stored) {
+    if (isCapReached(stored)) return "cap";
+    throw stored;
   }
 }
 
@@ -153,6 +165,12 @@ export async function runBatch(deps: BatchDeps): Promise<BatchResult> {
   const github = budgeted(deps.fetch, deps.budget);
   const app = createGithubApp(deps.app, github.fetch, () => now.getTime());
   const tokens = await discover(db, app, { at: now.toISOString(), log });
+  // Written before any turn, so a batch the D1 cap stops still counts as one that ran.
+  const q: Db = db;
+  await recordBatch(q, {
+    at: now.toISOString(),
+    error: tokens === null ? "no-installations-list" : null,
+  });
   let result: BatchResult = { stop: "no-installations", scanned: [], requests: 0 };
   if (tokens !== null && tokens.size > 0) {
     const picked = await turns(db, tokens, deps.reposPerBatch);
@@ -221,5 +239,11 @@ export async function scheduled(env: ScanEnv, deps: Partial<BatchDeps> = {}): Pr
     await runBatch(built);
   } catch (error) {
     log(`the hourly scan failed: ${message(error)}`);
+    try {
+      const q: Db = built.db;
+      await recordBatch(q, { at: built.now.toISOString(), error: "failed" });
+    } catch (stored) {
+      log(`could not record the failed scan: ${message(stored)}`);
+    }
   }
 }

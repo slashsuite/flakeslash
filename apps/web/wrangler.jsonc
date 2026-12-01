@@ -46,15 +46,17 @@
     // the cap (src/scan/d1-cap.ts, 950 when unset), counting every statement, batched or not, which is
     // stricter than Cloudflare's count of a batch as one. The scan in progress stops there, and the next
     // batch carries on. Measured in src/scan/hourly-bounds.test.ts at these values:
-    //   20 repos with nothing new: 23 requests, 183 statements;
-    //   discovery of an installation with 21 repos, then its first 20: 23 requests, 184 statements;
-    //   a batch that reads new logs meets the cap: 160 runs of logs left (three tests a log) run 983
+    //   20 repos with nothing new: 23 requests, 184 statements;
+    //   discovery of an installation with 21 repos, then its first 20: 23 requests, 185 statements;
+    //   a batch that reads new logs meets the cap: 160 runs of logs left (three tests a log) run 984
     //   statements uncapped, and stop at 950 with 183 requests;
     //   a backfill of 200 runs in each of 2 repos lands every log in 7 batches, the budget ending 6;
     //   a busy repo's 90 days (5,700 runs, every 20th failed) is stored in 71 batches, just under 12
     //   hours at six batches an hour, and the 72nd finds nothing new;
-    //   one passing attempt of 1,000 jobs is written in full in 15 requests and 213 statements; a probe
+    //   one passing attempt of 1,000 jobs is written in full in 15 requests and 214 statements; a probe
     //   run outside the suite puts the most one attempt fitting a batch at 4,680 jobs (949 statements).
+    // Each batch also writes its state (src/scan/health.ts, one statement and one row), and one more
+    // statement for each repo whose scan failed or installation it skipped.
     // GitHub requests and D1 queries together stay far under the 10,000 subrequests, so the live check
     // reads Workers Logs for CPU and the request count. Discovery runs first, two requests and two
     // statements per installation: past about 99 installations it spends the whole budget.
