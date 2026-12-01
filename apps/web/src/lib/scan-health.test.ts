@@ -63,6 +63,9 @@ describe("scan health text", () => {
     expect(orgNotices({ ...stale, installError: "no-token" })).toEqual([
       "FlakeSlash could not get a token for this installation; it may have been removed.",
     ]);
+    expect(orgNotices({ ...stale, installError: "no-access" })).toEqual([
+      "GitHub refused FlakeSlash access to this installation. Check the App's permissions.",
+    ]);
   });
 
   it("says when the scan stopped running or its last batch could not run", () => {

@@ -150,11 +150,18 @@ installation, and the scan skips it. Unsuspend it from the installation's page (
 Settings, Applications, Installed GitHub Apps, Configure).
 
 **"FlakeSlash could not get a token for this installation; it may have been removed."** GitHub
-listed the installation but refused it a token, or its repo list. Look in Workers Logs for
+listed the installation but answered 401 or 404 for its token, or its repo list. Look in Workers Logs for
 `skipped installation <id>`. If the App was uninstalled or the installation is broken, install the
 App on the account again. A private key that no longer matches the App fails every installation at
 once: generate a new key in the App's settings and set it again with
 `bunx wrangler secret put GITHUB_APP_PRIVATE_KEY`.
+
+**"GitHub refused FlakeSlash access to this installation. Check the App's permissions."** GitHub
+answered 403 for the installation's token or its repo list, and not as a rate limit: usually
+"Resource not accessible by integration", a permission the App lacks or the owner has not accepted.
+Look in Workers Logs for `skipped installation <id>`, which names the request. Check the App's
+permissions in its settings (Permissions & events), then accept any pending change on the
+installation's page (the account's Settings, Applications, Installed GitHub Apps, Configure).
 
 **"Last scanned <time>." keeps getting older, with no notice under it.** Batches still run, but
 GitHub no longer lists the App's installation on that account: the App was uninstalled, so the

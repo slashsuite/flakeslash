@@ -22,7 +22,8 @@ export const organisations = sqliteTable("organisations", {
   /** ISO 8601. */
   createdAt: text("created_at").notNull(),
   /**
-   * Why the last batch skipped this installation (`src/scan/health.ts`): `suspended` or `no-token`.
+   * Why the last batch skipped this installation (`src/scan/health.ts`): `suspended`,
+   * `no-token` or `no-access`.
    * Null when the last batch that saw it recorded it.
    */
   installError: text("install_error"),

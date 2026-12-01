@@ -1,6 +1,6 @@
 # FlakeSlash facts
 
-Checked against main at 26384c7 on 2026-12-01.
+Checked against main at b42dac5 on 2026-12-01.
 
 ## What it is
 FlakeSlash finds the tests in a software project's automated checks that sometimes pass and sometimes fail on the same code, and groups each failure with others like it. It is in alpha (the command line tool is version 0.1.0), so anything may change between versions.
@@ -19,7 +19,7 @@ FlakeSlash finds the tests in a software project's automated checks that sometim
 - `exit-codes`: `flakeslash` exits 0 on success, 1 when the run failed (an outage, a refused token) and 2 on a usage error or a repo the token cannot see.
 - `dashboard-sign-in`: the dashboard signs a person in with GitHub.
 - `dashboard-scan`: the dashboard scans the repos its GitHub App is installed on every 10 minutes, with no webhook; a new installation's first scan reads back 90 days and a large history fills over several batches.
-- `dashboard-scan-health`: under each organisation's heading the dashboard says when it was last scanned, and names what stops its scan: a repo the GitHub App cannot read Actions in, a repo whose last scan failed, a suspended installation or one it could not get a token for; above all organisations it says when scanning has not run for more than 30 minutes or the last batch could not run.
+- `dashboard-scan-health`: under each organisation's heading the dashboard says when it was last scanned, and names what stops its scan: a repo the GitHub App cannot read Actions in, a repo whose last scan failed, a suspended installation, one it could not get a token for, or one GitHub refused access to (a missing permission); above all organisations it says when scanning has not run for more than 30 minutes or the last batch could not run.
 - `dashboard-ranking`: the dashboard ranks each organisation's flake candidates, counts its other failing issues, and lists dismissed issues behind a link.
 - `dashboard-expiry`: the dashboard removes run, job and log excerpt rows older than 90 days once a day, and keeps a record of each proven flake and each day's totals.
 - `cli-not-on-npm`: the command line tool has no release you can install yet; it runs from a checkout of this repo.

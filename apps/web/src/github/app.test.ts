@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { API, json } from "../../../../packages/engine/test/github-fake.ts";
 import { APP } from "#/scan/test-app.ts";
-import { createGithubApp, type GithubFetch } from "./app.ts";
+import { createGithubApp, GithubError, type GithubFetch } from "./app.ts";
 
 interface Call {
   url: string;
@@ -93,5 +93,22 @@ describe("the GitHub App client", () => {
     await expect(createGithubApp(APP, refused.fetch).installationToken(7)).rejects.toThrow(
       "GitHub POST /app/installations/7/access_tokens: 404",
     );
+  });
+
+  it.each([
+    ["a 403 with no requests remaining", 403, { "x-ratelimit-remaining": "0" }, true],
+    ["a 429 with retry-after", 429, { "retry-after": "60" }, true],
+    ["a 403 with neither", 403, { "x-ratelimit-remaining": "4999" }, false],
+  ])("says whether %s is a rate limit", async (_, status, headers, rateLimited) => {
+    const gh = stub({
+      [`${API}/app/installations/7/access_tokens`]: () =>
+        json({ message: "Resource not accessible by integration" }, { status, headers }),
+    });
+    const error: unknown = await createGithubApp(APP, gh.fetch)
+      .installationToken(7)
+      .catch((thrown: unknown) => thrown);
+
+    expect(error).toBeInstanceOf(GithubError);
+    expect(error).toMatchObject({ status, rateLimited });
   });
 });

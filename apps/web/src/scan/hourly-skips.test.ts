@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { json } from "../../../../packages/engine/test/github-fake.ts";
 import type { BatchDb } from "#/db/d1-store.ts";
 import type { Db } from "#/db/db.ts";
-import { appMeta, repos } from "#/db/schema.ts";
+import { appMeta, organisations, repos } from "#/db/schema.ts";
 import { d1Db } from "#/db/test-d1.ts";
 import { testDb } from "#/db/test-db.ts";
 import { drizzle } from "drizzle-orm/d1";
@@ -28,6 +28,38 @@ import {
 } from "./test-app.ts";
 import { flakyRoutesOf } from "#/db/test-github.ts";
 import { d1Store } from "#/db/d1-store.ts";
+
+const REPOSITORIES = "https://api.github.com/installation/repositories?per_page=100";
+const reply =
+  (status: number, message: string, headers: Record<string, string> = {}) =>
+  () =>
+    json({ message }, { status, headers });
+
+async function installError(db: BatchDb) {
+  const q: Db = db;
+  const [row] = await q
+    .select({ installError: organisations.installError })
+    .from(organisations)
+    .where(eq(organisations.id, ACME));
+  return row?.installError;
+}
+
+/** Acme recorded by a live batch, then a batch where GitHub answers `token` or `repos` instead. */
+async function refusedBatch(
+  answer: { token?: () => Response; repos?: () => Response },
+  overrides: Parameters<typeof batch>[2] = {},
+) {
+  const db = testDb();
+  await batch(db, acme(history()).fetch).done;
+  const routes = history();
+  const gh = acme(routes);
+  if (answer.token) routes[tokenPath(7)] = answer.token;
+  const { repos: listing } = answer;
+  const fetch: typeof gh.fetch = (input, init) =>
+    listing && input === REPOSITORIES ? Promise.resolve(listing()) : gh.fetch(input, init);
+  expect((await batch(db, fetch, { now: at(1), ...overrides }).done).scanned).toEqual([]);
+  return installError(db);
+}
 
 describe("the hourly scan: installations it skips", () => {
   it("skips a suspended installation", async () => {
@@ -62,6 +94,21 @@ describe("the hourly scan: installations it skips", () => {
     expect(
       run.lines.some((line) => line.startsWith("skipped installation 7 (Acme): GitHub POST")),
     ).toBe(true);
+  });
+
+  it("stores why GitHub refused an installation: no-token on a 401 or 404, no-access on a permission 403", async () => {
+    expect(await refusedBatch({ token: reply(401, "Bad credentials") })).toBe("no-token");
+    expect(await refusedBatch({ repos: reply(404, "Not Found") })).toBe("no-token");
+    const permission = reply(403, "Resource not accessible by integration");
+    expect(await refusedBatch({ token: permission })).toBe("no-access");
+  });
+
+  it("stores nothing for a rate limit, a spent budget or a 5xx", async () => {
+    const limit = reply(403, "API rate limit exceeded", { "x-ratelimit-remaining": "0" });
+    expect(await refusedBatch({ token: limit })).toBeNull();
+    // The installations listing spends the budget: the token meets its synthetic 403.
+    expect(await refusedBatch({}, { budget: 1 })).toBeNull();
+    expect(await refusedBatch({ token: reply(502, "Bad Gateway") })).toBeNull();
   });
 
   it("does not take a slot for a repo whose installation has no token this batch", async () => {
