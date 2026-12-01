@@ -21,6 +21,13 @@ export const organisations = sqliteTable("organisations", {
   type: text("type", { enum: ["User", "Organization"] }).notNull(),
   /** ISO 8601. */
   createdAt: text("created_at").notNull(),
+  /**
+   * Why the last batch skipped this installation (`src/scan/health.ts`): `suspended` or `no-token`.
+   * Null when the last batch that saw it recorded it.
+   */
+  installError: text("install_error"),
+  /** ISO 8601: when `install_error` was set. */
+  installErrorAt: text("install_error_at"),
   isSmoke: isSmoke(),
 });
 
@@ -42,6 +49,13 @@ export const repos = sqliteTable(
      * a turn that is cut short or throws still counts). Null until the first one. The scan takes repos oldest first, never-scanned first of all.
      */
     scannedAt: text("scanned_at"),
+    /**
+     * Why this repo's last turn failed (`src/scan/health.ts`): `no-actions-read`, or `failed: ` and the
+     * start of the error. Cleared as each turn starts, so it is null after a turn that did not throw.
+     */
+    lastError: text("last_error"),
+    /** ISO 8601: when `last_error` was set. */
+    lastErrorAt: text("last_error_at"),
     isSmoke: isSmoke(),
   },
   (t) => [primaryKey({ columns: [t.orgId, t.name] })],

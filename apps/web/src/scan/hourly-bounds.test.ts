@@ -227,7 +227,7 @@ describe("the batch's bounds at the values in wrangler.jsonc", () => {
     // requests: discovery and the 57 pages of the listing). At six batches an hour the backfill is
     // stored in just under 12 hours. Every batch re-lists the runs from the newest, so later batches
     // spend more of the budget on the listing and read fewer new runs; the most statements a batch ran
-    // was 589. Over 144 batches (24 hours) the next step would be a resume cursor in the listing.
+    // was 590. Over 144 batches (24 hours) the next step would be a resume cursor in the listing.
     const repo = "acme/busy";
     const RUNS = 5700;
     const run = counted(busyHistory(repo, RUNS, hour(0)), [repo]);
@@ -264,9 +264,10 @@ describe("the batch's bounds at the values in wrangler.jsonc", () => {
 
     expect(result.scanned).toHaveLength(reposPerBatch);
     expect(result.stop).toBe("all-scanned");
-    // Measured: 23 requests and 183 statements, 22 of them writes: discovery's upsert of the organisation
-    // (one row) and its insert of the 20 repos (no row, all held), then the 20 `scanned_at` updates.
-    expect(writes).toHaveLength(22);
+    // Measured: 23 requests and 184 statements, 23 of them writes: discovery's upsert of the organisation
+    // (one row) and its insert of the 20 repos (no row, all held), the batch's state in `app_meta` (one
+    // row), then the 20 `scanned_at` updates.
+    expect(writes).toHaveLength(23);
     expect(writes.filter((sql) => sql.startsWith("update"))).toHaveLength(reposPerBatch);
     expect(requests).toBeLessThanOrEqual(budget);
     expect(statements).toBeLessThanOrEqual(cap);
@@ -284,7 +285,7 @@ describe("the batch's bounds at the values in wrangler.jsonc", () => {
 
     expect(result.scanned).toHaveLength(reposPerBatch);
     expect(result.stop).toBe("repos");
-    // Measured: 23 requests and 184 statements (the 21 repos go in as one insert).
+    // Measured: 23 requests and 185 statements (the 21 repos go in as one insert).
     expect(requests).toBeLessThanOrEqual(budget);
     expect(statements).toBeLessThanOrEqual(cap);
   });
@@ -296,7 +297,7 @@ describe("the batch's bounds at the values in wrangler.jsonc", () => {
     );
     const big = "acme/zz";
     // 160 runs of logs left, three tests a log. Measured: the batch stops at the cap with 183 requests,
-    // and uncapped it would run 983 statements. At two tests a log, with 180 runs left, the budget ends
+    // and uncapped it would run 984 statements. At two tests a log, with 180 runs left, the budget ends
     // the batch first, after 177 logs read at 891 statements, so the cap cannot be the stop there. That
     // figure is from a probe run outside the suite.
     const history = failedHistory(big, {
@@ -338,7 +339,7 @@ describe("the batch's bounds at the values in wrangler.jsonc", () => {
     const stored = await run.db.select().from(jobs);
     expect(stored).toHaveLength(1000);
     expect(await run.db.select().from(attempts)).toHaveLength(1);
-    // Measured: 15 requests and 213 statements. The job ceiling at 950 is 4,680 (949 statements), from a
+    // Measured: 15 requests and 214 statements. The job ceiling at 950 is 4,680 (949 statements), from a
     // probe run outside the suite: 4,690 is cut at the cap.
     expect(requests).toBeLessThanOrEqual(budget);
     expect(statements).toBeLessThan(cap);

@@ -2,11 +2,20 @@ import { and, eq, inArray } from "drizzle-orm";
 import { githubHeaders, isRecord } from "#/auth/github.ts";
 import { nextLink } from "#/github/app.ts";
 import { type Viewer, signedIn } from "#/auth/viewer.ts";
-import { readCompares, readFailures, readIssues, readJobs } from "#/db/catalogue.ts";
+import {
+  readCompares,
+  readFailures,
+  readIssues,
+  readJobs,
+  readOrgHealth,
+  readScanBatch,
+} from "#/db/catalogue.ts";
 import { compareFromRow, failureFromRow, issueFromRow, jobFromRow } from "#/db/rows.ts";
 import { organisations } from "#/db/schema.ts";
 import { real } from "#/db/synthetic.ts";
 import { endSessionById } from "#/db/users.ts";
+import type { OrgHealth } from "#/lib/scan-health.ts";
+import { NO_ACTIONS_READ, parseBatch, SCAN_BATCH_KEY, type ScanBatch } from "#/scan/health.ts";
 import type { RankRows } from "./rank.ts";
 
 /**
@@ -258,4 +267,41 @@ export async function catalogueFor(viewer: Viewer, orgId: number): Promise<RankR
         result: compareFromRow(row),
       })),
   };
+}
+
+/**
+ * One organisation's scan health as the person may see it: when any of its repos was last scanned,
+ * why its installation was skipped, and the repos they can view whose last turn failed (a private
+ * repo's name is not shown to someone who cannot read it).
+ */
+export async function healthFor(viewer: Viewer, orgId: number): Promise<OrgHealth> {
+  const { installError, repos } = await readOrgHealth(viewer.db, orgId);
+  let lastScanAt: string | null = null;
+  for (const repo of repos) {
+    if (repo.scannedAt !== null && (lastScanAt === null || repo.scannedAt > lastScanAt))
+      lastScanAt = repo.scannedAt;
+  }
+  const failing = repos.filter((repo) => repo.lastError !== null);
+  const viewable = new Set(
+    await access(
+      viewer,
+      orgId,
+      failing.map((repo) => repo.name),
+      "view",
+    ),
+  );
+  const shown = failing
+    .filter((repo) => viewable.has(repo.name))
+    .toSorted((a, b) => (a.name < b.name ? -1 : Number(a.name > b.name)));
+  return {
+    lastScanAt,
+    installError,
+    actionsRepos: shown.filter((repo) => repo.lastError === NO_ACTIONS_READ).map((r) => r.name),
+    failedRepos: shown.filter((repo) => repo.lastError !== NO_ACTIONS_READ).map((r) => r.name),
+  };
+}
+
+/** The scan's last batch: when it ran and whether it could. Not one organisation's, so no repo in it. */
+export async function scanBatchFor(viewer: Viewer): Promise<ScanBatch | null> {
+  return parseBatch(await readScanBatch(viewer.db, SCAN_BATCH_KEY));
 }

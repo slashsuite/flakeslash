@@ -59,6 +59,8 @@ describe("the hourly scan: a new installation", () => {
         login: "acme",
         type: "Organization",
         createdAt: at(0).toISOString(),
+        installError: null,
+        installErrorAt: null,
         isSmoke: false,
       },
     ]);

@@ -1,6 +1,6 @@
 # FlakeSlash features
 
-Checked against main at cd29caf on 2026-11-20.
+Checked against main at 26384c7 on 2026-12-01.
 
 ## Command line
 - `scan-github-actions`: read the GitHub Actions history of one or more GitHub repos with a GitHub token and no change to the pipeline, going back 90 days unless `--since <date>` names another start. How to reach it: `flakeslash scan <owner/repo>... [--since <date>]` with the token in `GITHUB_TOKEN`. Source: `packages/cli/src/cli.ts`, `packages/cli/src/scan-args.ts`, `packages/engine/src/pipeline.ts`.
@@ -26,6 +26,7 @@ Checked against main at cd29caf on 2026-11-20.
 - `dashboard-sign-in`: sign in with GitHub. How to reach it: `/auth/github`, which returns to `/auth/github/callback`. Source: `apps/web/src/routes/auth/github.ts`, `apps/web/src/routes/auth/github.callback.ts`.
 - `dashboard-sign-out`: sign out from the button beside your login. How to reach it: `POST /auth/sign-out`. Source: `apps/web/src/routes/auth/sign-out.ts`, `apps/web/src/routes/index.tsx`.
 - `dashboard-ranking`: see each organisation's flake candidates ranked, a count of its other failing issues, and its dismissed issues behind a link. How to reach it: `/`, and `/?dismissed=1` for the dismissed issues. Source: `apps/web/src/routes/index.tsx`.
+- `dashboard-scan-health`: see under each organisation's heading when it was last scanned, and a notice when the GitHub App cannot read Actions in a repo, a repo's last scan failed, or its installation is suspended or gave no token; above all organisations, a notice when scanning has not run for more than 30 minutes or its last batch could not run. Each notice and its fix is in `docs/deploying.md`. How to reach it: `/`, signed in. Source: `apps/web/src/routes/index.tsx`, `apps/web/src/lib/scan-health.ts`, `apps/web/src/server/access.ts`, `apps/web/src/scan/health.ts`.
 
 ## Scheduled work
 - `dashboard-scan`: every 10 minutes (cron `5,15,25,35,45,55 * * * *`), the dashboard finds its GitHub App's installations, records their repos and scans the repos that waited longest, within a bound on GitHub requests, repos and D1 statements, with no webhook; a new installation's first scan reads back 90 days and a large history fills over several batches. How to reach it: install the GitHub App on a repo. Source: `apps/web/wrangler.jsonc`, `apps/web/src/cron.ts`, `apps/web/src/scan/hourly.ts`.

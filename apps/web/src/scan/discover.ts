@@ -7,6 +7,7 @@ import { runBatch as runStatements, type Statement } from "#/db/d1-store-shared.
 import type { Db } from "#/db/db.ts";
 import { organisations, repos } from "#/db/schema.ts";
 import type { GithubApp, Installation } from "#/github/app.ts";
+import { markInstallation, type InstallError } from "./health.ts";
 
 /** D1 refuses a statement with more bound parameters than 100; a repos row binds 4. */
 const REPOS_PER_INSERT = 20;
@@ -35,7 +36,10 @@ function installationStatements(
     db
       .insert(organisations)
       .values({ id: orgId, login, type, createdAt: at })
-      .onConflictDoUpdate({ target: organisations.id, set: { login, type } }),
+      .onConflictDoUpdate({
+        target: organisations.id,
+        set: { login, type, installError: null, installErrorAt: null },
+      }),
   ];
   for (let from = 0; from < rows.length; from += REPOS_PER_INSERT) {
     statements.push(
@@ -49,8 +53,29 @@ function installationStatements(
 }
 
 /**
+ * Stores why the batch skipped an installation on its organisation's row, when there is one. Best
+ * effort: a D1 failure here is logged, and the batch goes on to the next installation.
+ */
+async function markSkipped(
+  db: BatchDb,
+  orgId: number,
+  error: InstallError,
+  { at, log }: { at: string; log: (line: string) => void },
+) {
+  try {
+    const q: Db = db;
+    await markInstallation(q, orgId, error, at);
+  } catch (stored) {
+    log(
+      `could not record why the installation of account ${orgId} was skipped: ${message(stored)}`,
+    );
+  }
+}
+
+/**
  * Mints a token for one installation, lists its repos, and writes the account and the repos as one
- * batch. Returns the token, or null when the installation is skipped this batch (each skip is logged).
+ * batch. Returns the token, or null when the installation is skipped this batch (each skip is logged,
+ * and a suspended one or one without a token is stored as its organisation's `install_error`).
  */
 async function discoverOne(
   db: BatchDb,
@@ -61,6 +86,7 @@ async function discoverOne(
   const { login } = installation.account;
   if (installation.suspended) {
     log(`skipped installation ${installation.id} (${login}): suspended`);
+    await markSkipped(db, installation.account.id, "suspended", { at, log });
     return null;
   }
   const type = accountType(installation.account.type);
@@ -68,9 +94,17 @@ async function discoverOne(
     log(`skipped installation ${installation.id} (${login}): a ${installation.account.type}`);
     return null;
   }
+  let token: string;
+  let names: string[];
   try {
-    const token = await app.installationToken(installation.id);
-    const names = await app.installationRepos(token);
+    token = await app.installationToken(installation.id);
+    names = await app.installationRepos(token);
+  } catch (error) {
+    log(`skipped installation ${installation.id} (${login}): ${message(error)}`);
+    await markSkipped(db, installation.account.id, "no-token", { at, log });
+    return null;
+  }
+  try {
     const q: Db = db;
     const account = { ...installation.account, type };
     await runStatements(db, installationStatements(q, account, names, at));

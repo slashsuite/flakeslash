@@ -3,12 +3,13 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { json } from "../../../../packages/engine/test/github-fake.ts";
 import type { BatchDb } from "#/db/d1-store.ts";
 import type { Db } from "#/db/db.ts";
-import { repos } from "#/db/schema.ts";
+import { appMeta, repos } from "#/db/schema.ts";
 import { d1Db } from "#/db/test-d1.ts";
 import { testDb } from "#/db/test-db.ts";
 import { drizzle } from "drizzle-orm/d1";
 import * as schema from "#/db/schema.ts";
 import { capStatements, D1_STATEMENT_CAP, d1CapOf, D1CapReached } from "./d1-cap.ts";
+import { parseBatch, SCAN_BATCH_KEY } from "./health.ts";
 import { scheduled, type ScanEnv } from "./hourly.ts";
 import {
   ACME,
@@ -112,6 +113,12 @@ const env = (extra: Partial<ScanEnv> = {}): ScanEnv => ({
   ...extra,
 });
 
+async function batchState(db: BatchDb) {
+  const q: Db = db;
+  const [row] = await q.select().from(appMeta).where(eq(appMeta.key, SCAN_BATCH_KEY));
+  return parseBatch(row?.value);
+}
+
 describe("scheduled", () => {
   it("runs a batch from the Worker's env, on D1", async () => {
     const lines: string[] = [];
@@ -202,9 +209,10 @@ describe("scheduled", () => {
     const gh = acme(history());
     // Discovery only: its three requests spend the budget, so both repos are still unscanned.
     await batch(db, gh.fetch, { budget: 3 }).done;
-    // Then discovery (2 statements), the pick (1) and the first turn (1) fit; that scan's first read does not.
+    // Then discovery (2 statements), the batch's state (1), the pick (1) and the first turn (1) fit; that
+    // scan's first read does not.
     statements = 0;
-    cap = 4;
+    cap = 5;
     const run = batch(db, gh.fetch, { now: at(1) });
     const result = await run.done;
 
@@ -217,7 +225,7 @@ describe("scheduled", () => {
 
     // A cap that lands on the turn's own write: the repo is not reported as scanned, and keeps its place.
     statements = 0;
-    cap = 3;
+    cap = 4;
     const untaken = await batch(db, gh.fetch, { now: at(3) }).done;
     expect(untaken).toMatchObject({ stop: "d1-cap", scanned: [] });
   });
@@ -242,5 +250,35 @@ describe("scheduled", () => {
     ]);
     expect(gh.requests()).toBe(3);
     expect(lines.at(-1)).toMatch(/^the hourly scan failed: /);
+  });
+
+  it("records failed when the batch throws, and logs a failure to record it", async () => {
+    const lines: string[] = [];
+    const log = (line: string) => lines.push(line);
+    const broken = testDb({
+      onStatement: (sql) => {
+        if (sql.startsWith('select "org_id", "name" from "repos"')) throw new Error("D1 is down");
+      },
+    });
+    await scheduled(env(), { db: broken, fetch: acme(history()).fetch, now: at(3), log });
+    expect(lines.at(-1)).toMatch(/^the hourly scan failed: Failed query: select "org_id"/);
+    expect(await batchState(broken)).toEqual({ at: at(3).toISOString(), error: "failed" });
+
+    const dead = testDb({
+      onStatement: (sql) => {
+        if (/^(select "org_id", "name" from "repos"|insert into "app_meta")/.test(sql)) {
+          throw new Error("D1 is down");
+        }
+      },
+    });
+    await expect(
+      scheduled(env(), { db: dead, fetch: acme(history()).fetch, now: at(3), log }),
+    ).resolves.toBeUndefined();
+    expect(lines.slice(-2)).toEqual([
+      expect.stringMatching(/^the hourly scan failed: /),
+      expect.stringMatching(
+        /^could not record the failed scan: Failed query: insert into "app_meta"/,
+      ),
+    ]);
   });
 });

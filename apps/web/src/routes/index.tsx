@@ -3,6 +3,7 @@ import { useId } from "react";
 import {
   AppShell,
   Button,
+  Callout,
   Card,
   EmptyState,
   ListLayout,
@@ -15,6 +16,7 @@ import {
   Text,
   TextLink,
 } from "@hackcove/ui-react";
+import { batchNotice, orgNotices, scannedText } from "#/lib/scan-health.ts";
 import { type CatalogueEntry, getCatalogue, getSignedIn } from "#/server/fns.ts";
 
 type Search = { dismissed?: 1 };
@@ -29,11 +31,15 @@ export const Route = createFileRoute("/")({
   component: Home,
 });
 
-type Org = NonNullable<Awaited<ReturnType<typeof getCatalogue>>>[number];
+type Org = NonNullable<Awaited<ReturnType<typeof getCatalogue>>>["orgs"][number];
 
 function Home() {
   const { signedIn, catalogue } = Route.useLoaderData();
-  const orgs = catalogue ?? [];
+  const orgs = catalogue?.orgs ?? [];
+  const now = catalogue?.now ?? "";
+  // The scan as a whole: only for someone with an organisation to scan. The kit has no notice slot on a
+  // list page, so it goes in `filters`, the slot above the list.
+  const stalled = catalogue && orgs.length > 0 ? batchNotice(catalogue.batch, now) : null;
   // `empty` shows whenever the list has no children, so it is set only when signed in: signed out,
   // the list stays blank, as it did with the old `isEmpty`.
   return (
@@ -41,6 +47,13 @@ function Home() {
       <ListLayout
         title="FlakeSlash"
         actions={signedIn ? <SignOut login={signedIn.login} /> : <SignIn />}
+        filters={
+          stalled === null ? undefined : (
+            <Callout tone="danger" title={stalled}>
+              New failures do not show here until it runs again.
+            </Callout>
+          )
+        }
         empty={
           signedIn ? (
             <EmptyState title="No organisations yet">
@@ -50,7 +63,7 @@ function Home() {
         }
       >
         {orgs.map((org) => (
-          <OrgSection key={org.login} org={org} />
+          <OrgSection key={org.login} org={org} now={now} />
         ))}
       </ListLayout>
     </AppShell>
@@ -80,10 +93,18 @@ function unrankedText(unranked: number): string {
     : `${unranked} failing issues are not flake candidates.`;
 }
 
-function OrgSection({ org }: { org: Org }) {
+function OrgSection({ org, now }: { org: Org; now: string }) {
   const showDismissed = Route.useSearch().dismissed === 1;
   return (
     <Section title={org.login}>
+      <Text as="span" tone="muted">
+        {scannedText(org.health, now)}
+      </Text>
+      {orgNotices(org.health).map((notice) => (
+        <Text key={notice} tone="danger">
+          {notice}
+        </Text>
+      ))}
       {org.ranked.length === 0 ? (
         <EmptyState title="No flake candidates in the last 30 days." level={3} />
       ) : (

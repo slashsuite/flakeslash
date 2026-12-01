@@ -1,43 +1,12 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import type { Viewer } from "#/auth/viewer.ts";
 import { compares, failures, issues, jobs, organisations, sessions } from "#/db/schema.ts";
-import { testDb } from "#/db/test-db.ts";
 import { isRedirect } from "@tanstack/react-router";
-import { createSession, sessionUser, signInGithubUser } from "#/db/users.ts";
 import { compareRow, jobRow } from "#/test/catalogue-rows.ts";
-import { TEST_TOKEN_KEY, config, stubGithub, tokens } from "#/test/github-fetch.ts";
+import { config, stubGithub } from "#/test/github-fetch.ts";
+import { ACME, ADA_ORG, NOW, notFound, perms, viewer } from "#/test/viewer.ts";
 import { access, catalogueFor, issuesFor, orgsFor } from "./access.ts";
 
 afterEach(() => vi.unstubAllGlobals());
-
-const ADA = 7;
-const ACME = 101;
-const ADA_ORG = ADA;
-const NOW = "2026-11-15T00:00:00Z";
-
-const perms = (pull: boolean, push: boolean, admin = false) => ({
-  body: { permissions: { pull, push, admin } },
-});
-const notFound = () => ({ status: 404, body: { message: "Not Found" } });
-
-async function viewer(): Promise<Viewer> {
-  const db = testDb();
-  await db.insert(organisations).values([
-    { id: ACME, login: "acme", type: "Organization", createdAt: NOW },
-    { id: ADA_ORG, login: "ada", type: "User", createdAt: NOW },
-  ]);
-  const user = await signInGithubUser(db, {
-    githubId: ADA,
-    login: "ada",
-    name: null,
-    avatarUrl: null,
-  });
-  const store = { db, tokenKey: TEST_TOKEN_KEY };
-  const cookie = await createSession(store, ADA, tokens(new Date(), 8 * 60 * 60 * 1000));
-  const session = await sessionUser(store, cookie);
-  if (!session) throw new Error("no session");
-  return { user, db, sessionId: session.id, apiBase: config.apiBase, accessToken: "ghu_ada" };
-}
 
 function failure(repo: string, jobId: number, issueId = "key:boom") {
   return {
