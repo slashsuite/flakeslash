@@ -106,6 +106,8 @@ describe("the hourly scan: installations it skips", () => {
   it("stores nothing for a rate limit, a spent budget or a 5xx", async () => {
     const limit = reply(403, "API rate limit exceeded", { "x-ratelimit-remaining": "0" });
     expect(await refusedBatch({ token: limit })).toBeNull();
+    const secondary = reply(403, "You have exceeded a secondary rate limit. Please wait.");
+    expect(await refusedBatch({ token: secondary })).toBeNull();
     // The installations listing spends the budget: the token meets its synthetic 403.
     expect(await refusedBatch({}, { budget: 1 })).toBeNull();
     expect(await refusedBatch({ token: reply(502, "Bad Gateway") })).toBeNull();

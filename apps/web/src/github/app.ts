@@ -34,12 +34,16 @@ export class GithubError extends Error {
 }
 
 /**
- * Whether a reply is one of GitHub's rate limits: a 403 or 429 with no requests remaining (the primary
- * limit) or a `retry-after` (the secondary one). Any other 403 is a refusal.
+ * Whether a reply is one of GitHub's rate limits: any 429, or a 403 with no requests remaining (the
+ * primary limit) or a `retry-after` (the secondary one). The secondary limit may send neither header,
+ * so a 403 whose message names a rate limit is one too. Any other 403 is a refusal.
  */
-function rateLimitedReply(res: Response): boolean {
-  if (res.status !== 403 && res.status !== 429) return false;
-  return res.headers.get("x-ratelimit-remaining") === "0" || res.headers.has("retry-after");
+function rateLimitedReply(res: Response, body: string): boolean {
+  if (res.status === 429) return true;
+  if (res.status !== 403) return false;
+  if (res.headers.get("x-ratelimit-remaining") === "0" || res.headers.has("retry-after"))
+    return true;
+  return /rate limit/i.test(body);
 }
 
 /** An installation of the App, on a user or an organisation account. */
@@ -126,8 +130,9 @@ export function createGithubApp(
     });
     const path = url.slice(apiBase.length);
     if (!res.ok) {
-      const reply = { status: res.status, rateLimited: rateLimitedReply(res) };
-      throw new GithubError(method, path, reply, await res.text());
+      const body = await res.text();
+      const reply = { status: res.status, rateLimited: rateLimitedReply(res, body) };
+      throw new GithubError(method, path, reply, body);
     }
     return { body: await res.json(), next: nextLink(res.headers.get("link"), apiBase) };
   }

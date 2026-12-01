@@ -16,7 +16,7 @@ const message = (error: unknown) => (error instanceof Error ? error.message : St
 
 /**
  * Why GitHub itself refused the installation, from the error on its token or its repo list: a 401 or
- * 404 is `no-token`, a 403 that is not a rate limit is `no-access` (the App lacks a permission). A rate
+ * 404 is `no-token`, a 403 that is not a rate limit (`GithubError.rateLimited`) is `no-access` (the App lacks a permission). A rate
  * limit (the batch's spent budget answers with one too), a 5xx or a network error says nothing about the
  * installation: null, and nothing is stored.
  */

@@ -27,6 +27,8 @@ function stub(replies: Record<string, () => Response>) {
   return { fetch, calls };
 }
 
+const REFUSED = "Resource not accessible by integration";
+const SECONDARY = "You have exceeded a secondary rate limit. Please wait a few minutes.";
 const page2 = `${API}/app/installations?per_page=100&page=2`;
 const account = (id: number) => ({ id, login: `Org${id}`, type: "Organization" });
 
@@ -96,19 +98,44 @@ describe("the GitHub App client", () => {
   });
 
   it.each([
-    ["a 403 with no requests remaining", 403, { "x-ratelimit-remaining": "0" }, true],
-    ["a 429 with retry-after", 429, { "retry-after": "60" }, true],
-    ["a 403 with neither", 403, { "x-ratelimit-remaining": "4999" }, false],
-  ])("says whether %s is a rate limit", async (_, status, headers, rateLimited) => {
-    const gh = stub({
-      [`${API}/app/installations/7/access_tokens`]: () =>
-        json({ message: "Resource not accessible by integration" }, { status, headers }),
-    });
-    const error: unknown = await createGithubApp(APP, gh.fetch)
-      .installationToken(7)
-      .catch((thrown: unknown) => thrown);
+    {
+      name: "a 403 with no requests remaining",
+      status: 403,
+      headers: { "x-ratelimit-remaining": "0" },
+      rateLimited: true,
+    },
+    {
+      name: "a 429 with retry-after",
+      status: 429,
+      headers: { "retry-after": "60" },
+      rateLimited: true,
+    },
+    {
+      name: "a 403 with neither",
+      status: 403,
+      headers: { "x-ratelimit-remaining": "4999" },
+      rateLimited: false,
+    },
+    { name: "a bare 429", status: 429, headers: {}, rateLimited: true },
+    {
+      name: "a 403 naming a secondary rate limit",
+      status: 403,
+      headers: {},
+      rateLimited: true,
+      message: SECONDARY,
+    },
+  ])(
+    "says whether $name is a rate limit",
+    async ({ status, headers, rateLimited, message = REFUSED }) => {
+      const gh = stub({
+        [`${API}/app/installations/7/access_tokens`]: () => json({ message }, { status, headers }),
+      });
+      const error: unknown = await createGithubApp(APP, gh.fetch)
+        .installationToken(7)
+        .catch((thrown: unknown) => thrown);
 
-    expect(error).toBeInstanceOf(GithubError);
-    expect(error).toMatchObject({ status, rateLimited });
-  });
+      expect(error).toBeInstanceOf(GithubError);
+      expect(error).toMatchObject({ status, rateLimited });
+    },
+  );
 });
