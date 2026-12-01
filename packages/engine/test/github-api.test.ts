@@ -18,6 +18,17 @@ function answering(statuses: number[]) {
   });
 }
 
+/** A header-less 403 whose body fails to read. */
+const unreadable403: FetchLike = async () => ({
+  ok: false,
+  status: 403,
+  headers: new Headers(),
+  json: async () => ({}),
+  text: async () => {
+    throw new TypeError("body stream failed");
+  },
+});
+
 /** A wait that records each delay and does not sleep. */
 function recordingWait() {
   const waits: number[] = [];
@@ -79,6 +90,32 @@ describe("createApi.get retries GitHub 5xx", () => {
     expect(result).toEqual({ status: "rate-limited" });
     expect(gh.calls.length).toBe(1);
     expect(waits).toEqual([]);
+  });
+
+  it("reads a header-less 403 whose message names a secondary rate limit as rate-limited", async () => {
+    const gh = fakeGitHub({
+      [PAGE]: () =>
+        json(
+          { message: "You have exceeded a secondary rate limit. Please wait a few minutes." },
+          { status: 403 },
+        ),
+    });
+    const result = await createApi(gh.fetch, undefined, recordingWait().wait).get(PAGE_URL);
+    expect(result).toEqual({ status: "rate-limited" });
+  });
+
+  it("still throws on a header-less 403 whose message is a refusal", async () => {
+    const gh = fakeGitHub({
+      [PAGE]: () => json({ message: "Resource not accessible by integration" }, { status: 403 }),
+    });
+    const attempt = createApi(gh.fetch, undefined, recordingWait().wait).get(PAGE_URL);
+    await expect(attempt).rejects.toThrow(GitHubApiError);
+    await expect(attempt).rejects.toMatchObject({ httpStatus: 403 });
+  });
+
+  it("throws on a header-less 403 whose body fails to read", async () => {
+    const attempt = createApi(unreadable403, undefined, recordingWait().wait).get(PAGE_URL);
+    await expect(attempt).rejects.toMatchObject({ name: "GitHubApiError", httpStatus: 403 });
   });
 
   it("does not retry a fetch that rejects", async () => {

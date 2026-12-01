@@ -37,13 +37,20 @@ export class GitHubApiError extends Error {
 
 /**
  * GitHub's two rate limits: the primary one answers 403 (or 429) with `x-ratelimit-remaining: 0`,
- * the secondary one answers 403 or 429 with `retry-after`. Any other 403 is a real refusal (a bad or
- * under-scoped token) and must not read as a short history.
+ * the secondary one answers 403 or 429 with `retry-after`. The secondary limit may send neither
+ * header, so a 403 whose body names a rate limit is one too (a body that fails to read is not). Any
+ * other 403 is a real refusal (a bad or under-scoped token) and must not read as a short history.
  */
-function isRateLimited(res: FetchResponse): boolean {
+async function isRateLimited(res: FetchResponse): Promise<boolean> {
   if (res.status === 429) return true;
   if (res.status !== 403) return false;
-  return res.headers.get("x-ratelimit-remaining") === "0" || res.headers.has("retry-after");
+  if (res.headers.get("x-ratelimit-remaining") === "0" || res.headers.has("retry-after"))
+    return true;
+  try {
+    return /rate limit/i.test(await res.text());
+  } catch {
+    return false;
+  }
 }
 
 const NEXT_LINK = /<([^>]+)>\s*;\s*rel="next"/;
@@ -127,7 +134,7 @@ export function createApi(
     async get(url) {
       // One retry per delay: the first attempt plus one per wait, three in all.
       const res = await retried(() => fetchImpl(url, { headers }), wait, PAGE_BACKOFF_MS);
-      if (isRateLimited(res)) return { status: "rate-limited" };
+      if (await isRateLimited(res)) return { status: "rate-limited" };
       if (res.status === 404 || res.status === 422) return { status: "missing" };
       if (!res.ok) throw new GitHubApiError(res.status, url);
       return { status: "ok", body: await res.json(), next: nextLink(res.headers.get("link")) };
