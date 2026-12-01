@@ -26,6 +26,19 @@ bun run typecheck && bun run lint && bun run format:check && bun run test
 bun run build && bun run test:e2e
 ```
 
+### Run the dashboard locally
+
+```bash
+cd apps/web
+bun run db:migrate:local   # apply the migrations to a local D1 under .wrangler/
+bun run dev                # http://localhost:3000
+```
+
+It starts with no `.dev.vars`: the signed-out home page works as is. Pages that need sign-in need the
+GitHub App's dev vars in `apps/web/.dev.vars` (gitignored): `GITHUB_APP_CLIENT_SECRET`,
+`GITHUB_APP_PRIVATE_KEY` and `TOKEN_KEY`, with the App id and client id set in `wrangler.jsonc`.
+[`docs/deploying.md`](docs/deploying.md) says how to create the App.
+
 See [`AGENTS.md`](AGENTS.md) for the full gate and [`CONTRIBUTING.md`](CONTRIBUTING.md) for how to
 send a change. [`docs/`](docs) has the testing policy and the getting-started page.
 

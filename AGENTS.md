@@ -24,7 +24,7 @@ runs on the system toolchain, so moon never downloads Bun or runs `bun install`.
 | `engine` | `packages/engine` | flake detection |
 | `cli` | `packages/cli` | the `flakeslash` bin: argv, stdout and exit codes, over `@hackcove/flakeslash-engine` |
 | `web` | `apps/web` | the dashboard: TanStack Start on Cloudflare Workers, D1 via Drizzle |
-| `scripts` | `scripts` | `check-slop.ts`, `test-tmp-scope.ts`, `personas.ts` (typecheck + lint only) |
+| `scripts` | `scripts` | `check-slop.ts`, `check-dashes.ts`, `test-tmp-scope.ts`, `personas.ts` (typecheck + lint only) |
 
 `bunfig.toml` sets `[install] linker = "isolated"` and `globalStore = true`: a package sees its own declared dependencies and
 the root's, not another package's. Declare what a package imports in that package's `package.json`.
@@ -37,7 +37,7 @@ A change is green when all of these pass **from the worktree**:
 ```bash
 bun install                       # FIRST: a fresh worktree has no node_modules
 bun run typecheck                 # moon run :typecheck  (tsc, strict)
-bun run lint                      # moon run :lint  (oxlint --type-aware --deny-warnings + check-slop), then knip
+bun run lint                      # moon run :lint  (oxlint --type-aware --deny-warnings + check-slop), then knip, then check-dashes
 bun run audit                     # bun audit (CI runs it right after the install)
 bun run format:check              # oxfmt --check  (`bun run format` fixes)
 bun run test                      # moon run :test  (Vitest under the Bun runtime)
