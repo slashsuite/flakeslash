@@ -15,12 +15,17 @@ const REPOS_PER_INSERT = 20;
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /**
- * Whether GitHub itself refused the installation: a 401 or 404 on its token or its repo list. A rate
+ * Why GitHub itself refused the installation, from the error on its token or its repo list: a 401 or
+ * 404 is `no-token`, a 403 that is not a rate limit (`GithubError.rateLimited`) is `no-access` (the App lacks a permission). A rate
  * limit (the batch's spent budget answers with one too), a 5xx or a network error says nothing about the
- * installation, so it is not stored.
+ * installation: null, and nothing is stored.
  */
-const refusedByGithub = (error: unknown) =>
-  error instanceof GithubError && (error.status === 401 || error.status === 404);
+function refusalOf(error: unknown): InstallError | null {
+  if (!(error instanceof GithubError)) return null;
+  if (error.status === 401 || error.status === 404) return "no-token";
+  if (error.status === 403 && !error.rateLimited) return "no-access";
+  return null;
+}
 
 function accountType(type: string): "User" | "Organization" | null {
   return type === "User" || type === "Organization" ? type : null;
@@ -83,8 +88,8 @@ async function markSkipped(
 /**
  * Mints a token for one installation, lists its repos, and writes the account and the repos as one
  * batch. Returns the token, or null when the installation is skipped this batch (each skip is logged,
- * and a suspended one, or one GitHub refuses a token or its repo list, is stored as its organisation's
- * `install_error`).
+ * and a suspended one, or one GitHub refuses a token or its repo list (`refusalOf`), is stored as its
+ * organisation's `install_error`).
  */
 async function discoverOne(
   db: BatchDb,
@@ -110,9 +115,8 @@ async function discoverOne(
     names = await app.installationRepos(token);
   } catch (error) {
     log(`skipped installation ${installation.id} (${login}): ${message(error)}`);
-    if (refusedByGithub(error)) {
-      await markSkipped(db, installation.account.id, "no-token", { at, log });
-    }
+    const refusal = refusalOf(error);
+    if (refusal !== null) await markSkipped(db, installation.account.id, refusal, { at, log });
     return null;
   }
   try {

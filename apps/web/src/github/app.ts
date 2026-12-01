@@ -18,11 +18,32 @@ const GITHUB_TIMEOUT_MS = 5000;
 /** A GitHub reply that was not a 2xx; the body is cut short, and never carries a token. */
 export class GithubError extends Error {
   readonly status: number;
-  constructor(method: string, path: string, status: number, body: string) {
-    super(`GitHub ${method} ${path}: ${status} ${body.slice(0, 200)}`);
+  /** A primary or secondary rate limit (`rateLimitedReply`), not a refusal. */
+  readonly rateLimited: boolean;
+  constructor(
+    method: string,
+    path: string,
+    reply: { status: number; rateLimited: boolean },
+    body: string,
+  ) {
+    super(`GitHub ${method} ${path}: ${reply.status} ${body.slice(0, 200)}`);
     this.name = "GithubError";
-    this.status = status;
+    this.status = reply.status;
+    this.rateLimited = reply.rateLimited;
   }
+}
+
+/**
+ * Whether a reply is one of GitHub's rate limits: any 429, or a 403 with no requests remaining (the
+ * primary limit) or a `retry-after` (the secondary one). The secondary limit may send neither header,
+ * so a 403 whose message names a rate limit is one too. Any other 403 is a refusal.
+ */
+function rateLimitedReply(res: Response, body: string): boolean {
+  if (res.status === 429) return true;
+  if (res.status !== 403) return false;
+  if (res.headers.get("x-ratelimit-remaining") === "0" || res.headers.has("retry-after"))
+    return true;
+  return /rate limit/i.test(body);
 }
 
 /** An installation of the App, on a user or an organisation account. */
@@ -108,7 +129,11 @@ export function createGithubApp(
       signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS),
     });
     const path = url.slice(apiBase.length);
-    if (!res.ok) throw new GithubError(method, path, res.status, await res.text());
+    if (!res.ok) {
+      const body = await res.text();
+      const reply = { status: res.status, rateLimited: rateLimitedReply(res, body) };
+      throw new GithubError(method, path, reply, body);
+    }
     return { body: await res.json(), next: nextLink(res.headers.get("link"), apiBase) };
   }
 

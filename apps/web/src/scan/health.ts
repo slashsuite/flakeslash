@@ -22,7 +22,11 @@ const FAILED = "failed";
 /** How much of the error a `failed` repo keeps. */
 const ERROR_CHARS = 200;
 
-export type InstallError = "suspended" | "no-token";
+/**
+ * `suspended`: the account suspended the App. `no-token`: GitHub answered 401 or 404 for its token or
+ * repo list. `no-access`: GitHub answered a 403 that was not a rate limit (a missing permission).
+ */
+export type InstallError = "suspended" | "no-token" | "no-access";
 
 /** `no-installations-list`: GitHub would not list the App's installations. `failed`: the batch threw. */
 type BatchError = "no-installations-list" | "failed";

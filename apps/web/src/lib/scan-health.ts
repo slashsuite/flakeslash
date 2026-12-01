@@ -7,7 +7,7 @@
 export interface OrgHealth {
   /** ISO 8601: the latest `scanned_at` of its repos. Null when none has been scanned. */
   lastScanAt: string | null;
-  /** `suspended` or `no-token` when the last batch skipped its installation. */
+  /** `suspended`, `no-token` or `no-access` when the last batch skipped its installation. */
   installError: string | null;
   /** Repos the App cannot read Actions in, sorted. */
   actionsRepos: string[];
@@ -60,6 +60,9 @@ export function scannedText(health: OrgHealth, now: string): string {
 /** What is wrong with an organisation's scanning, one sentence each; none when nothing is. */
 export function orgNotices(health: OrgHealth): string[] {
   if (health.installError === "suspended") return ["The GitHub App installation is suspended."];
+  if (health.installError === "no-access") {
+    return ["GitHub refused FlakeSlash access to this installation. Check the App's permissions."];
+  }
   if (health.installError !== null) {
     return ["FlakeSlash could not get a token for this installation; it may have been removed."];
   }
