@@ -4,11 +4,10 @@
  */
 import {
   KINDS,
-  annotationsOf,
-  explanationOf,
   isRunner,
-  signaturesOf,
-  stepsOf,
+  issueJsonOf,
+  jobJsonOf,
+  StoredRowError,
   type CompareResult,
   type Failure,
   type Issue,
@@ -56,8 +55,7 @@ export function jobFromRow(row: typeof jobs.$inferSelect): JobRecord {
     conclusion: row.conclusion,
     startedAt: row.startedAt,
     completedAt: row.completedAt,
-    steps: stepsOf(row.steps),
-    annotations: annotationsOf(row.annotations),
+    ...jobJsonOf(row),
   };
 }
 
@@ -67,15 +65,12 @@ export function issueFromRow(row: typeof issues.$inferSelect): Issue {
   if (row.status !== "potential" && row.status !== "confirmed" && row.status !== "dismissed") {
     throw new Error(`the store holds an unknown issue status: ${row.status}`);
   }
-  const signatures = signaturesOf(row.signatures);
-  const explanation = row.explanation === null ? null : explanationOf(row.explanation);
   return {
     id: row.id,
     name: row.name,
     kind,
     status: row.status,
-    signatures,
-    explanation,
+    ...issueJsonOf(row),
     edited: row.edited,
   };
 }
@@ -104,4 +99,26 @@ export function compareFromRow(row: Pick<typeof compares.$inferSelect, "files">)
   const parsed: unknown = JSON.parse(row.files);
   if (!isNames(parsed)) throw new Error("the store holds a compare that is not a list of files");
   return { status: "ok", files: parsed };
+}
+
+/**
+ * Maps `rows` with `map`, leaving out each row whose JSON column is malformed and handing its
+ * `StoredRowError` to `skipped`. Any other error still throws.
+ */
+export function mapSkipping<R, T>(rows: R[], map: (row: R) => T, skipped: StoredRowError[]): T[] {
+  return rows.flatMap((row) => {
+    try {
+      return [map(row)];
+    } catch (error) {
+      if (!(error instanceof StoredRowError)) throw error;
+      skipped.push(error);
+      return [];
+    }
+  });
+}
+
+/** One log line for the rows a read left out: each row's table, key and column. */
+export function skippedLine(what: string, skipped: StoredRowError[]): string {
+  const rows = skipped.map((e) => `${e.table} (${e.key}) ${e.column}`).join("; ");
+  return `${what} skipped ${skipped.length} malformed stored rows: ${rows}`;
 }

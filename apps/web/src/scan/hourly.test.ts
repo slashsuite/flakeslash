@@ -1,4 +1,4 @@
-import { asc } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import {
   job as apiJob,
@@ -15,7 +15,7 @@ import {
 } from "../../../../packages/engine/test/github-fake.ts";
 import { d1Store, type BatchDb } from "#/db/d1-store.ts";
 import type { Db } from "#/db/db.ts";
-import { organisations, repos } from "#/db/schema.ts";
+import { jobs, organisations, repos } from "#/db/schema.ts";
 import { testDb } from "#/db/test-db.ts";
 import { text } from "#/db/test-github.ts";
 import type { BatchDeps } from "./hourly.ts";
@@ -134,6 +134,40 @@ describe("the hourly scan: resuming from the store", () => {
     down = false;
     await batch(db, gh.fetch, { now: at(1) }).done;
     expect(await catalogue(db)).toEqual(await uninterrupted(history));
+  });
+});
+
+describe("the hourly scan: a malformed stored job", () => {
+  it("fails that repo's turn, naming the row, and still scans the other repo", async () => {
+    const db = testDb();
+    const gh = acme(history());
+    await batch(db, gh.fetch).done;
+    const q: Db = db;
+    const [bad] = await q
+      .select()
+      .from(jobs)
+      .where(eq(jobs.repo, ONE))
+      .orderBy(asc(jobs.runId), asc(jobs.jobId))
+      .limit(1);
+    if (bad === undefined) throw new Error("the first batch stored no job");
+    await q
+      .update(jobs)
+      .set({ steps: '[{"name":"Build"}]' })
+      .where(and(eq(jobs.repo, ONE), eq(jobs.jobId, bad.jobId)));
+
+    const next = batch(db, gh.fetch, { now: at(1) });
+    await next.done;
+    const key = `repo ${ONE}, run ${bad.runId} attempt ${bad.runAttempt}, job ${bad.jobId}`;
+    expect(next.lines).toContain(
+      `scan of ${ONE} failed: the store holds malformed job steps (${key})`,
+    );
+    const turns = await q.select().from(repos);
+    expect(
+      Object.fromEntries(turns.map((r) => [r.name, [r.scannedAt, r.lastError !== null]])),
+    ).toEqual({
+      [ONE]: [at(1).toISOString(), true],
+      [TWO]: [at(1).toISOString(), false],
+    });
   });
 });
 

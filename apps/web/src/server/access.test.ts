@@ -232,6 +232,32 @@ describe("catalogueFor", () => {
       "GET /repos/acme/secret",
     ]);
   });
+
+  test("leaves out an issue and a job whose JSON is malformed, logs them once, and shows the rest", async () => {
+    const v = await viewer();
+    await v.db
+      .insert(issues)
+      .values([openIssue("key:boom"), { ...openIssue("key:bad"), signatures: '[{"type":"key"}]' }]);
+    await v.db
+      .insert(failures)
+      .values([failure("acme/app", 1), failure("acme/app", 2, "key:bad"), failure("acme/app", 3)]);
+    await v.db
+      .insert(jobs)
+      .values([
+        jobRow(ACME, "acme/app", 1),
+        jobRow(ACME, "acme/app", 2),
+        { ...jobRow(ACME, "acme/app", 3), steps: "not json" },
+      ]);
+    stubGithub({ "GET /repos/acme/app": () => perms(true, false) });
+    const lines: string[] = [];
+    const seen = await catalogueFor(v, ACME, (line) => lines.push(line));
+    expect(seen.issues.map((i) => i.id)).toEqual(["key:boom"]);
+    expect(seen.failures.map((f) => f.jobId).toSorted((a, b) => a - b)).toEqual([1, 2, 3]);
+    expect(seen.jobs.map((j) => j.jobId)).toEqual([1, 2]);
+    expect(lines).toEqual([
+      `organisation ${ACME}'s catalogue skipped 2 malformed stored rows: issues (issue key:bad) signatures; jobs (repo acme/app, run 3 attempt 1, job 3) steps`,
+    ]);
+  });
 });
 
 const installation = (id: number, login: string) => ({
