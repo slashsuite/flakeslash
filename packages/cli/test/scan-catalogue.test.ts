@@ -15,6 +15,7 @@ import {
   runsPath,
   shaOf,
 } from "../../engine/test/github-fake.ts";
+import { firstRepo, scanJson } from "./json-out.ts";
 import { SINCE, flakyRoutesOf, playwrightLog, routesOf, text, useScan } from "./scan-harness.ts";
 
 const OTHER = "madangryscientist/hackcove";
@@ -110,10 +111,10 @@ describe("flakeslash scan: failures grouped into issues", () => {
     const first = await scan.exec(["scan", REPO, "--since", SINCE, "--json"], gh);
     const before = { issues: await scan.issues(), failures: await scan.failures() };
     expect(before.failures).toHaveLength(3);
-    expect(JSON.parse(first.out).repos[0]).toMatchObject({ newFailures: 3, issuesTouched: 3 });
+    expect(firstRepo(first.out)).toMatchObject({ newFailures: 3, issuesTouched: 3 });
 
     const second = await scan.exec(["scan", REPO, "--since", SINCE, "--json"], gh);
-    expect(JSON.parse(second.out).repos[0]).toMatchObject({ newFailures: 0, issuesTouched: 0 });
+    expect(firstRepo(second.out)).toMatchObject({ newFailures: 0, issuesTouched: 0 });
     expect({ issues: await scan.issues(), failures: await scan.failures() }).toEqual(before);
   });
 
@@ -160,7 +161,7 @@ describe("flakeslash scan: failures grouped into issues", () => {
   });
 
   it("calls a job with no log runner-died when its record shows the runner was lost", async () => {
-    const annotations = JSON.parse(
+    const annotations: unknown = JSON.parse(
       readFileSync(
         new URL("../../engine/test/fixtures/annotations-lost-runner.json", import.meta.url),
         "utf8",
@@ -251,11 +252,12 @@ describe("flakeslash scan --json: the catalogue", () => {
     expect(result.code).toBe(0);
 
     // "opens the page" failed but never failed and passed on one commit, and is no suspect: not ranked.
-    const { catalogue } = JSON.parse(result.out);
+    const { catalogue } = scanJson(result.out);
+    const anyId: unknown = expect.any(String);
     expect(catalogue).toEqual([
       {
         rank: 1,
-        id: expect.any(String),
+        id: anyId,
         name: "e2e/upload.spec.ts:141: uploads a file",
         kind: "other",
         status: "confirmed",

@@ -6,6 +6,7 @@
  */
 import type { Failure } from "./catalogue.ts";
 import { outcomeOf } from "./flakes.ts";
+import { inOrder } from "./in-order.ts";
 import type { CompareResult, JobRecord } from "./providers/github-actions.ts";
 
 /** A failure on one commit, and the pass on the next commit of its branch. */
@@ -184,18 +185,19 @@ export async function findSuspects(
   const suspects: Suspect[] = [];
   const seen = new Set<string>();
 
-  for (const branch of branchesOf(records)) {
+  const steps = branchesOf(records).flatMap((branch) => {
     const order = commitOrder(branch.records);
-    for (const [index, commit] of order.entries()) {
-      const next = order[index + 1];
-      if (next === undefined) break;
-      const pair = JSON.stringify([branch.jobKey, commit]);
-      if (context.passed.has(pair) || seen.has(pair)) continue;
-      const suspect = await suspectAt(context, branch, commit, next);
-      if (suspect === null) continue;
-      seen.add(pair);
-      suspects.push(suspect);
-    }
-  }
+    return order.slice(0, -1).map((commit, index) => ({ branch, commit, next: order[index + 1] }));
+  });
+  await inOrder(steps, async ({ branch, commit, next }) => {
+    if (next === undefined) return true;
+    const pair = JSON.stringify([branch.jobKey, commit]);
+    if (context.passed.has(pair) || seen.has(pair)) return true;
+    const suspect = await suspectAt(context, branch, commit, next);
+    if (suspect === null) return true;
+    seen.add(pair);
+    suspects.push(suspect);
+    return true;
+  });
   return suspects;
 }

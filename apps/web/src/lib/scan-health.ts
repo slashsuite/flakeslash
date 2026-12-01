@@ -22,7 +22,7 @@ export interface BatchHealth {
 }
 
 /** A batch runs every 10 minutes: past this, at least two have not run. */
-export const STALE_AFTER_MS = 30 * 60 * 1000;
+const STALE_AFTER_MS = 30 * 60 * 1000;
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;

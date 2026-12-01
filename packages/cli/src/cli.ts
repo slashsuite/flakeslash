@@ -169,9 +169,11 @@ async function scanAll(
 ): Promise<ReportInput> {
   const store = openSqliteStore(options.store, { durable: deps.durable });
   try {
-    for (const repo of options.repos) {
+    // One repo at a time, in order: each scan spends the same GitHub rate limit and writes the store.
+    await options.repos.reduce(async (previous, repo) => {
+      await previous;
       scans.push(await scanRepo({ repo, since: options.since, fetch: deps.fetch, token, store }));
-    }
+    }, Promise.resolve());
     if (options.model !== undefined) {
       const client = clientOf(options.model, deps);
       const explain = { store, client, model: options.model.model, repos: options.repos };

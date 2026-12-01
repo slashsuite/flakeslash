@@ -142,10 +142,12 @@ export async function discover(
     options.log(`could not list the App's installations: ${message(error)}`);
     return null;
   }
+  // One installation at a time, in order: each spends GitHub requests and D1 statements.
   const tokens = new Map<number, string>();
-  for (const installation of installations) {
+  await installations.reduce(async (before, installation) => {
+    await before;
     const token = await discoverOne(db, app, installation, options);
     if (token !== null) tokens.set(installation.account.id, token);
-  }
+  }, Promise.resolve());
   return tokens;
 }

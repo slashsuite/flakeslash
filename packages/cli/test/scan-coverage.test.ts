@@ -16,6 +16,7 @@ import {
   shaOf,
 } from "../../engine/test/github-fake.ts";
 import { openSqliteStore } from "../src/store.ts";
+import { firstRepo } from "./json-out.ts";
 import { SINCE, jobRecord, useScan } from "./scan-harness.ts";
 
 const CREATED = "2026-11-04T00:00:00Z";
@@ -36,7 +37,7 @@ const jobRun = (id: number) => ({
 function repoOf(...parts: { run: unknown; routes: Record<string, Response> }[]) {
   return {
     [runsPath()]: runsOf(...parts.map((part) => part.run)),
-    ...Object.assign({}, ...parts.map((part) => part.routes)),
+    ...Object.fromEntries(parts.flatMap((part) => Object.entries(part.routes))),
   };
 }
 
@@ -80,7 +81,7 @@ describe("flakeslash scan: runs that list no jobs", () => {
     routes[jobsPath(1, 1)] = json({}, { status: 429 });
     const gh = fakeGitHub(routes);
     const cut = await scan.exec(["scan", REPO, "--since", SINCE, "--json"], gh);
-    expect(JSON.parse(cut.out).repos[0]).toMatchObject({
+    expect(firstRepo(cut.out)).toMatchObject({
       cutShort: true,
       coverage: { read: 0, noJobs: 0 },
     });
@@ -89,7 +90,7 @@ describe("flakeslash scan: runs that list no jobs", () => {
     gh.paths.length = 0;
     const again = await scan.exec(["scan", REPO, "--since", SINCE, "--json"], gh);
     expect(jobsRequests(gh.paths)).toHaveLength(1);
-    expect(JSON.parse(again.out).repos[0].coverage).toMatchObject({ read: 1, noJobs: 1 });
+    expect(firstRepo(again.out).coverage).toMatchObject({ read: 1, noJobs: 1 });
   });
 
   it("does not count a run as read or as having no jobs when a later attempt was cut", async () => {
@@ -103,14 +104,14 @@ describe("flakeslash scan: runs that list no jobs", () => {
     });
     const gh = fakeGitHub(routes);
     const cut = await scan.exec(["scan", REPO, "--since", SINCE, "--json"], gh);
-    expect(JSON.parse(cut.out).repos[0]).toMatchObject({
+    expect(firstRepo(cut.out)).toMatchObject({
       cutShort: true,
       coverage: { read: 0, noJobs: 0 },
     });
 
     routes[jobsPath(1, 2)] = jobsOf(job(10, 1));
     const again = await scan.exec(["scan", REPO, "--since", SINCE, "--json"], gh);
-    expect(JSON.parse(again.out).repos[0].coverage).toMatchObject({ read: 1, noJobs: 0 });
+    expect(firstRepo(again.out).coverage).toMatchObject({ read: 1, noJobs: 0 });
   });
 
   it("does not hold the latest attempt of a run that has not completed, and counts it as running", async () => {
@@ -120,7 +121,7 @@ describe("flakeslash scan: runs that list no jobs", () => {
     };
     const gh = fakeGitHub(repoOf(running));
     const first = await scan.exec(["scan", REPO, "--since", SINCE, "--json"], gh);
-    expect(JSON.parse(first.out).repos[0].coverage).toEqual({
+    expect(firstRepo(first.out).coverage).toEqual({
       read: 0,
       noJobs: 0,
       noJobsByConclusion: {},
@@ -137,7 +138,7 @@ describe("flakeslash scan: runs that list no jobs", () => {
     };
     const gh = fakeGitHub(repoOf(secondAttempt));
     const first = await scan.exec(["scan", REPO, "--since", SINCE, "--json"], gh);
-    expect(JSON.parse(first.out).repos[0].coverage).toEqual({
+    expect(firstRepo(first.out).coverage).toEqual({
       read: 0,
       noJobs: 0,
       noJobsByConclusion: {},
@@ -164,14 +165,14 @@ describe("flakeslash scan: runs that list no jobs", () => {
     routes[runsPath()] = runsOf(run(1, CREATED, { run_attempt: 2 }));
     routes[jobsPath(1, 2)] = json({}, { status: 429 });
     const cut = await scan.exec(["scan", REPO, "--since", SINCE, "--json"], gh);
-    expect(JSON.parse(cut.out).repos[0]).toMatchObject({
+    expect(firstRepo(cut.out)).toMatchObject({
       cutShort: true,
       coverage: { read: 0, noJobs: 0 },
     });
 
     routes[jobsPath(1, 2)] = jobsOf(job(10, 1));
     const again = await scan.exec(["scan", REPO, "--since", SINCE, "--json"], gh);
-    expect(JSON.parse(again.out).repos[0].coverage).toMatchObject({ read: 1, noJobs: 0 });
+    expect(firstRepo(again.out).coverage).toMatchObject({ read: 1, noJobs: 0 });
   });
 
   it("still counts a finished run the store holds when a later scan's listing is cut", async () => {
@@ -181,7 +182,7 @@ describe("flakeslash scan: runs that list no jobs", () => {
 
     routes[runsPath()] = json({}, { status: 429 });
     const cut = await scan.exec(["scan", REPO, "--since", SINCE, "--json"], gh);
-    expect(JSON.parse(cut.out).repos[0]).toMatchObject({
+    expect(firstRepo(cut.out)).toMatchObject({
       cutShort: true,
       coverage: { read: 1, noJobs: 1 },
     });
@@ -198,7 +199,7 @@ describe("flakeslash scan: runs that list no jobs", () => {
 
     routes[runsPath()] = json({}, { status: 429 });
     const cut = await scan.exec(["scan", REPO, "--since", SINCE, "--json"], gh);
-    expect(JSON.parse(cut.out).repos[0]).toMatchObject({
+    expect(firstRepo(cut.out)).toMatchObject({
       cutShort: true,
       coverage: { read: 0, noJobs: 0 },
     });
@@ -213,7 +214,7 @@ describe("flakeslash scan: runs that list no jobs", () => {
       ["scan", REPO, "--since", SINCE, "--json"],
       fakeGitHub(repoOf(secondAttempt)),
     );
-    expect(JSON.parse(out.out).repos[0]).toMatchObject({
+    expect(firstRepo(out.out)).toMatchObject({
       cutShort: true,
       coverage: { read: 0, stillRunning: 1 },
     });
@@ -231,10 +232,8 @@ describe("flakeslash scan: runs that list no jobs", () => {
       "  runs in the window: 5 read, 2 listed no jobs (2 cancelled), 1 still running\n",
     );
 
-    const parsed = JSON.parse(
-      (await scan.exec(["scan", REPO, "--since", SINCE, "--json"], gh)).out,
-    );
-    expect(parsed.repos[0].coverage).toEqual({
+    const parsed = firstRepo((await scan.exec(["scan", REPO, "--since", SINCE, "--json"], gh)).out);
+    expect(parsed.coverage).toEqual({
       read: 5,
       noJobs: 2,
       noJobsByConclusion: { cancelled: 2 },
@@ -285,7 +284,7 @@ describe("flakeslash scan: runs that list no jobs", () => {
     // An attempt is held only with its attempts row, and the dropped table took every one, so both are
     // fetched again: run 1's jobs are written once more (the same row) and both attempt rows come back.
     expect(jobsRequests(gh.paths)).toEqual([jobsPath(1, 1), jobsPath(2, 1)]);
-    expect(JSON.parse(out.out).repos[0].coverage).toMatchObject({ read: 2, noJobs: 1 });
+    expect(firstRepo(out.out).coverage).toMatchObject({ read: 2, noJobs: 1 });
     expect(await scan.rows()).toHaveLength(1);
 
     gh.paths.length = 0;

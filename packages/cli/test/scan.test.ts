@@ -14,6 +14,7 @@ import {
   runsPath,
   shaOf,
 } from "../../engine/test/github-fake.ts";
+import { firstRepo, scanJson } from "./json-out.ts";
 import { SINCE, useScan } from "./scan-harness.ts";
 
 /** The four failed jobs of the real run: attempt 2 first, as a scan reads them (newest run, then attempt). */
@@ -36,17 +37,17 @@ describe("flakeslash scan: the summary", () => {
     const first = await scan.exec(["scan", REPO, "--since", SINCE, "--json"], gh);
     expect(first.code).toBe(0);
     expect(first.out.endsWith("\n")).toBe(true);
-    const parsed = JSON.parse(first.out);
+    const parsed = scanJson(first.out);
     expect(Object.keys(parsed)).toEqual(["repos", "explanations", "catalogue"]);
     expect(parsed.explanations).toBeNull();
-    const [repo] = parsed.repos;
+    const repo = firstRepo(first.out);
     expect(repo).toMatchObject({ repo: REPO, cutShort: false, newJobs: 12 });
     expect(repo.oldestRead).toBe("2026-11-03T16:39:07Z");
     expect(repo.flakes).toHaveLength(2);
     const gate = repo.flakes.find((f: { jobName: string }) => f.jobName.startsWith("Gate"));
-    expect(gate.commit).toBe("865de4094426ac13811eb7cb2db5d7ccef9ed274");
-    expect(gate.evidence.map((e: { url: string }) => e.url)).toContain(`${JOB_URL}126057955448`);
-    expect(gate.evidence.map((e: { outcome: string }) => e.outcome)).toEqual(
+    expect(gate?.commit).toBe("865de4094426ac13811eb7cb2db5d7ccef9ed274");
+    expect(gate?.evidence.map((e: { url: string }) => e.url)).toContain(`${JOB_URL}126057955448`);
+    expect(gate?.evidence.map((e: { outcome: string }) => e.outcome)).toEqual(
       expect.arrayContaining(["failed", "passed"]),
     );
 
@@ -70,7 +71,7 @@ describe("flakeslash scan: the summary", () => {
     });
     const result = await scan.exec(["scan", REPO, "--json"], gh);
     expect(result.code).toBe(0);
-    expect(JSON.parse(result.out).repos[0].newJobs).toBe(1);
+    expect(firstRepo(result.out).newJobs).toBe(1);
   });
 });
 
@@ -99,7 +100,7 @@ describe("flakeslash scan: the second scan", () => {
 
     gh.paths.length = 0;
     const result = await scan.exec(["scan", REPO, "--since", SINCE, "--json"], gh);
-    expect(JSON.parse(result.out).repos[0].newJobs).toBe(0);
+    expect(firstRepo(result.out).newJobs).toBe(0);
     expect(gh.paths).toEqual([runsPath()]);
     expect(await scan.rows()).toHaveLength(12);
   });
@@ -112,17 +113,17 @@ describe("flakeslash scan: the second scan", () => {
       ...expiredLogs(71),
     });
     const first = await scan.exec(["scan", REPO, "--since", SINCE, "--json"], gh);
-    expect(JSON.parse(first.out).repos[0].flakes).toEqual([]);
+    expect(firstRepo(first.out).flakes).toEqual([]);
 
     gh.routes[runsPath()] = runsOf(run(7, "2026-11-04T00:00:00Z", { run_attempt: 2 }));
     gh.routes[jobsPath(7, 2)] = jobsOf(job(72, 7));
     gh.paths.length = 0;
     const second = await scan.exec(["scan", REPO, "--since", SINCE, "--json"], gh);
     expect(gh.paths).toEqual([runsPath(), pullsPath(shaOf(7)), jobsPath(7, 2)]);
-    const [repo] = JSON.parse(second.out).repos;
+    const repo = firstRepo(second.out);
     expect(repo.newJobs).toBe(1);
     expect(repo.flakes).toHaveLength(1);
-    expect(repo.flakes[0].evidence.map((e: { outcome: string }) => e.outcome)).toEqual([
+    expect(repo.flakes[0]?.evidence.map((e: { outcome: string }) => e.outcome)).toEqual([
       "failed",
       "passed",
     ]);
@@ -150,7 +151,7 @@ describe("flakeslash scan: the second scan", () => {
     gh.paths.length = 0;
     const result = await scan.exec(["scan", REPO, "--since", SINCE, "--json"], gh);
     expect(gh.paths).toEqual([runsPath(), pullsPath(shaOf(8)), jobsPath(8, 2)]);
-    expect(JSON.parse(result.out).repos[0].flakes).toHaveLength(1);
+    expect(firstRepo(result.out).flakes).toHaveLength(1);
   });
 });
 
@@ -248,7 +249,7 @@ describe("flakeslash scan: failures", () => {
       gh,
     );
     expect(result.code).toBe(1);
-    expect(JSON.parse(result.out).repos.map((r: { repo: string }) => r.repo)).toEqual([REPO]);
+    expect(scanJson(result.out).repos.map((r: { repo: string }) => r.repo)).toEqual([REPO]);
     expect(result.err).toContain("GitHub answered 403");
   });
 });
@@ -283,7 +284,7 @@ describe("flakeslash scan: a rate limit", () => {
     expect((await scan.rows()).map((r) => r.runId)).toEqual([3]);
 
     const cut = await scan.exec(["scan", REPO, "--since", SINCE, "--json"], gh);
-    expect(JSON.parse(cut.out).repos[0]).toMatchObject({ cutShort: true, newJobs: 0 });
+    expect(firstRepo(cut.out)).toMatchObject({ cutShort: true, newJobs: 0 });
 
     limited = false;
     gh.paths.length = 0;
@@ -296,6 +297,6 @@ describe("flakeslash scan: a rate limit", () => {
       pullsPath(shaOf(1)),
       jobsPath(1, 1),
     ]);
-    expect(JSON.parse(next.out).repos[0]).toMatchObject({ cutShort: false, newJobs: 2 });
+    expect(firstRepo(next.out)).toMatchObject({ cutShort: false, newJobs: 2 });
   });
 });

@@ -112,19 +112,20 @@ describe("the daily expiry on a local D1, stopped by its statement cap", () => {
   });
 
   it("ends with the same tables as one whole run, wherever the cap stopped the first", async () => {
-    let stopped = true;
-    let cap = 1;
-    for (; stopped; cap += 1) {
+    // Each cap in turn, from 1, until a run is no longer stopped; returns the cap after the last.
+    const tryFrom = async (cap: number): Promise<number> => {
       await wipe(held.db);
       await seed(held.db);
       const lines: string[] = [];
       const capped = drizzle(capStatements(held.d1, cap), { schema });
       await expireAll(env(), { db: capped, now: NOW, log: (line) => lines.push(line) });
-      stopped = lines.some((line) => line.includes("statement cap"));
+      const stopped = lines.some((line) => line.includes("statement cap"));
       await expireAll(env(), { db: held.db, now: NOW, log: () => {} });
 
       expect(await tables(held.db), `cap ${cap}`).toEqual(whole);
-    }
+      return stopped ? tryFrom(cap + 1) : cap + 1;
+    };
+    const cap = await tryFrom(1);
     // The run took this many statements, so every stopping point was tried.
     expect(cap).toBeGreaterThan(20);
   }, 60_000);

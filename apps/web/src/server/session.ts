@@ -1,6 +1,6 @@
 import { deleteCookie, getCookie, getRequestUrl, setCookie } from "@tanstack/react-start/server";
 import type { GithubTokens } from "#/auth/github.ts";
-import { type Viewer, loadViewer, signedIn } from "#/auth/viewer.ts";
+import { type Viewer, loadViewer } from "#/auth/viewer.ts";
 import { createSession, endSession } from "#/db/users.ts";
 import { database, githubConfig, tokenKey } from "./env.ts";
 
@@ -11,11 +11,6 @@ const store = () => ({ db: database(), tokenKey: tokenKey() });
 /** The signed-in person, their access token refreshed when it is close to expiry; or null. */
 export function viewer(): Promise<Viewer | null> {
   return loadViewer({ ...store(), config: githubConfig }, getCookie(COOKIE));
-}
-
-/** For a signed-in page or action: no session sends the browser to sign in with GitHub. */
-export async function requireViewer(): Promise<Viewer> {
-  return signedIn(await viewer());
 }
 
 export async function startSession(userId: number, tokens: GithubTokens): Promise<void> {

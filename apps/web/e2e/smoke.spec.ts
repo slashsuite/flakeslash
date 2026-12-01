@@ -33,7 +33,7 @@ async function homeAnswer(request: APIRequestContext): Promise<HomeAnswer> {
  */
 async function waitForCommit(request: APIRequestContext, want?: string): Promise<HomeAnswer> {
   const deadline = Date.now() + (want ? COMMIT_WAIT_MS : 0);
-  for (;;) {
+  const ask = async (): Promise<HomeAnswer> => {
     let answer: HomeAnswer;
     try {
       answer = await homeAnswer(request);
@@ -43,7 +43,9 @@ async function waitForCommit(request: APIRequestContext, want?: string): Promise
     }
     if (!want || answer.seen === want || Date.now() >= deadline) return answer;
     await new Promise((done) => setTimeout(done, 5_000));
-  }
+    return ask();
+  };
+  return ask();
 }
 
 test("the home page names the commit it was built from", async ({ request }) => {

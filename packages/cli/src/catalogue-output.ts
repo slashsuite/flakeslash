@@ -29,9 +29,9 @@ export async function catalogueOf(
   const stored = repos.map((repo) => repo.toLowerCase());
   const records = (await Promise.all(stored.map((repo) => store.readJobs(repo)))).flat();
   const excerpts = new Map<string, JobExcerpt>();
-  for (const repo of stored) {
-    for (const row of await store.readExcerpts(repo)) excerpts.set(row.url, row);
-  }
+  // Independent reads of the local store; set in repo order, as the sequential reads did.
+  const perRepo = await Promise.all(stored.map((repo) => store.readExcerpts(repo)));
+  for (const row of perRepo.flat()) excerpts.set(row.url, row);
   const { ranked, unranked } = flakeRanking(
     rankIssues({
       records,

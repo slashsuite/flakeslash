@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { REPO, fakeGitHub } from "../../engine/test/github-fake.ts";
+import { issueJson } from "./json-out.ts";
 import { SINCE, playwrightLog, routesOf, text, useScan } from "./scan-harness.ts";
 
 const SCAN_ARGS = ["scan", REPO, "--since", SINCE];
@@ -23,7 +24,7 @@ describe("flakeslash issue merge and split", () => {
       ),
     );
     await scan.exec(SCAN_ARGS, gh);
-    const listed: { id: string; name: string }[] = JSON.parse(
+    const listed: { id: string; name: string }[] = issueJson(
       (await issue("list", "--json")).out,
     ).issues;
     const idOf = (fragment: string) => listed.find((row) => row.name.includes(fragment))?.id ?? "";
@@ -37,7 +38,7 @@ describe("flakeslash issue merge and split", () => {
     expect(done.out).toBe(
       `merged ${other.slice(0, 16)} into ${id.slice(0, 16)} (e2e/upload.spec.ts:141: uploads a file)\n`,
     );
-    expect(JSON.parse((await issue("list", "--json")).out).issues).toHaveLength(1);
+    expect(issueJson((await issue("list", "--json")).out).issues).toHaveLength(1);
 
     // A new failure matching each old signature: both join the merged issue.
     Object.assign(
@@ -54,7 +55,7 @@ describe("flakeslash issue merge and split", () => {
     expect(issues.map((one) => one.id)).toEqual([id]);
     expect(issues[0]?.signatures).toHaveLength(2);
     expect((await scan.failures()).filter((one) => one.issueId === id)).toHaveLength(4);
-    expect(JSON.parse((await issue("list", "--json")).out).issues).toHaveLength(1);
+    expect(issueJson((await issue("list", "--json")).out).issues).toHaveLength(1);
   });
 
   it("merging a starter issue into a key issue: a later starter match joins the survivor, and no starter issue comes back", async () => {
@@ -142,12 +143,14 @@ describe("flakeslash issue merge and split", () => {
         ],
         [["split", id, "--signature", "   "], "the split signature is empty"],
       ];
-      for (const [args, message] of cases) {
+      // In order, one at a time: each run captures the CLI's shared stdout and stderr.
+      await cases.reduce(async (previous, [args, message]) => {
+        await previous;
         const result = await issue(...args);
         expect(result.code).toBe(2);
         expect(result.out).toBe("");
         expect(result.err).toContain(message);
-      }
+      }, Promise.resolve());
       expect(JSON.stringify([await scan.issues(), await scan.failures()])).toBe(before);
     });
   });

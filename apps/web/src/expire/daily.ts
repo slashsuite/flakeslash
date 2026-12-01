@@ -64,7 +64,12 @@ export async function expireAll(
   const db = deps.db ?? drizzle(capStatements(env.DB, d1CapOf(env)), { schema });
   const now = deps.now ?? new Date().toISOString();
   try {
-    for (const id of await dueOrgs(db, cutoffOf(now))) await expireOne(db, id, now, log);
+    // One organisation at a time, in order: a cap reached in one ends the rest.
+    const due = await dueOrgs(db, cutoffOf(now));
+    await due.reduce(async (before, id) => {
+      await before;
+      await expireOne(db, id, now, log);
+    }, Promise.resolve());
   } catch (error) {
     log(
       isCapReached(error)

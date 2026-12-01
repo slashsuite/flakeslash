@@ -88,10 +88,11 @@ if (import.meta.main) {
   const files = Bun.argv.slice(2);
   const failures: string[] = [];
   let named = 0;
-  for (const f of files) {
-    const text = await Bun.file(f).text();
+  // Each file is read on its own; Promise.all keeps them in argv order.
+  const texts = await Promise.all(files.map((f) => Bun.file(f).text()));
+  for (const [at, text] of texts.entries()) {
     if (text.includes("proxmox")) named++;
-    failures.push(...checkWorkflow(basename(f), text));
+    failures.push(...checkWorkflow(basename(files[at] ?? ""), text));
   }
   for (const line of failures) console.log(`FAIL ${line}`);
   console.log(

@@ -18,14 +18,14 @@ const message = (error: unknown) => (error instanceof Error ? error.message : St
 /** A repo's `last_error` when GitHub refused its Actions runs: the App lacks Actions read there. */
 export const NO_ACTIONS_READ = "no-actions-read";
 /** The prefix of any other repo's `last_error`, followed by the start of the error. */
-export const FAILED = "failed";
+const FAILED = "failed";
 /** How much of the error a `failed` repo keeps. */
 const ERROR_CHARS = 200;
 
 export type InstallError = "suspended" | "no-token";
 
 /** `no-installations-list`: GitHub would not list the App's installations. `failed`: the batch threw. */
-export type BatchError = "no-installations-list" | "failed";
+type BatchError = "no-installations-list" | "failed";
 
 /** The `app_meta` key of the batch's state. Its value is a `ScanBatch` as JSON. */
 export const SCAN_BATCH_KEY = "scan_batch";

@@ -84,8 +84,11 @@ describe("repo access", () => {
   test("a repo of another owner is refused at every level, admin included", async () => {
     const v = await viewer();
     const calls = stubGithub({});
-    for (const level of ["view", "write", "admin"] as const)
-      expect(await access(v, ADA_ORG, ["acme/secret"], level)).toEqual([]);
+    const levels = ["view", "write", "admin"] as const;
+    const seen = await Promise.all(
+      levels.map((level) => access(v, ADA_ORG, ["acme/secret"], level)),
+    );
+    expect(seen).toEqual([[], [], []]);
     expect(calls).toEqual([]);
   });
 

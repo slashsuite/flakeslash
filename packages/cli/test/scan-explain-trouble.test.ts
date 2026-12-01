@@ -3,9 +3,10 @@ import { describe, expect, it } from "vitest";
 import { REPO, fakeGitHub, logPath, realRoutes } from "../../engine/test/github-fake.ts";
 import type { ModelFetch } from "@hackcove/flakeslash-engine";
 import { MODEL_ARGS, SCAN, echo, err, log, reply, stub } from "./model-stub.ts";
+import { firstRepo, scanJson } from "./json-out.ts";
 import { playwrightLog, routesOf, text, useScan } from "./scan-harness.ts";
 
-const flakes = (out: string): unknown => JSON.parse(out).repos[0].flakes;
+const flakes = (out: string): unknown => firstRepo(out).flakes;
 
 describe("flakeslash scan: explanations that go wrong or run out", () => {
   const scan = useScan();
@@ -22,10 +23,11 @@ describe("flakeslash scan: explanations that go wrong or run out", () => {
     const model = stub(() => ({ status: 401, content: "bad key" }));
     const result = await scan.exec([...SCAN, ...MODEL_ARGS, "--json"], gh, env, model.fetch);
     expect(result.code).toBe(0);
-    expect(JSON.parse(result.out).explanations).toMatchObject({
+    const http401: unknown = expect.stringContaining("HTTP 401");
+    expect(scanJson(result.out).explanations).toMatchObject({
       explained: 0,
       failedCalls: 1,
-      firstError: expect.stringContaining("HTTP 401"),
+      firstError: http401,
       notExplained: { failed: 1, stopped: 1, cap: 0, noExcerpt: 0 },
     });
 
@@ -46,7 +48,7 @@ describe("flakeslash scan: explanations that go wrong or run out", () => {
     }));
     const result = await scan.exec([...SCAN, ...MODEL_ARGS, "--json"], gh, env, model.fetch);
     expect(result.code).toBe(0);
-    expect(JSON.parse(result.out).explanations).toMatchObject({
+    expect(scanJson(result.out).explanations).toMatchObject({
       explained: 0,
       failedCalls: 2,
       firstError: "the reply had no JSON object",
@@ -55,7 +57,7 @@ describe("flakeslash scan: explanations that go wrong or run out", () => {
 
     const again = await scan.exec([...SCAN, ...MODEL_ARGS, "--json"], gh, env, model.fetch);
     expect(model.seen).toHaveLength(2);
-    expect(JSON.parse(again.out).explanations.notExplained.noExcerpt).toBe(2);
+    expect(scanJson(again.out).explanations?.notExplained.noExcerpt).toBe(2);
   });
 
   it("gives the same flake list with and without the model", async () => {

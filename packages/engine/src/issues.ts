@@ -13,6 +13,7 @@ import {
   type FailedJob,
   type Issue,
 } from "./catalogue.ts";
+import { inOrder } from "./in-order.ts";
 import type { Store } from "./store.ts";
 
 /** What these functions use of a `Store`. */
@@ -199,7 +200,8 @@ export async function splitIssue(
     return fresh;
   };
   const moving: Failure[] = [];
-  for (const failure of (await store.readFailures()).filter((one) => one.issueId === source.id)) {
+  const sourceFailures = (await store.readFailures()).filter((one) => one.issueId === source.id);
+  await inOrder(sourceFailures, async (failure) => {
     const held = await rowsOf(failure.repo);
     const matched = failureMatchText(
       failure,
@@ -207,7 +209,8 @@ export async function splitIssue(
       held.excerpts.get(failure.jobId),
     );
     if (hasAll([text], matched)) moving.push({ ...failure, issueId: id });
-  }
+    return true;
+  });
   if (moving.length === 0) {
     throw new IssueError(`no failure of issue ${source.id} contains "${text}"`);
   }

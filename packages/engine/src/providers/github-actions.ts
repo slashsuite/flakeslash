@@ -27,6 +27,7 @@ import {
   type JobAnnotation,
   type JobStep,
 } from "./github-parse.ts";
+import { inOrder } from "../in-order.ts";
 import type { HeldAttempt } from "../store.ts";
 import type { ListedRun, ReadAttempt } from "./github-attempt.ts";
 import type { Runner } from "./github-runner.ts";
@@ -128,15 +129,11 @@ async function eachPage(
   pick: (body: unknown) => unknown[],
   onPage: (items: unknown[]) => Promise<boolean>,
 ): Promise<"done" | "cut" | "gone"> {
-  let url: string | null = first;
-  while (url !== null) {
-    const res = await api.get(url);
-    if (res.status === "rate-limited") return "cut";
-    if (res.status === "missing") return "gone";
-    if (!(await onPage(pick(res.body)))) return "done";
-    url = res.next;
-  }
-  return "done";
+  const res = await api.get(first);
+  if (res.status === "rate-limited") return "cut";
+  if (res.status === "missing") return "gone";
+  if (!(await onPage(pick(res.body))) || res.next === null) return "done";
+  return eachPage(api, res.next, pick, onPage);
 }
 
 /** A commit's pull request number, asked once. 404 and 422 (a commit GitHub no longer has) mean none. */
@@ -209,16 +206,17 @@ async function readAttempt(
   // The run (or the attempt) was deleted after it was listed: not a failure. The jobs of the pages read
   // before it vanished are kept (none when the first page answered 404), and the attempt counts as read.
   const records: JobRecord[] = [];
-  for (const job of jobs) {
+  const whole = await inOrder(jobs, async (job) => {
     const record = toRecord({ repo: ctx.repo, run, attempt, pr }, job);
     if (job.conclusion === "cancelled") {
       const annotations = await annotationsFor(ctx, job);
-      if (annotations === "cut") return "cut";
+      if (annotations === "cut") return false;
       record.annotations = annotations;
     }
     records.push(record);
-  }
-  return records;
+    return true;
+  });
+  return whole ? records : "cut";
 }
 
 /**
@@ -245,13 +243,9 @@ async function readRun(ctx: Ctx, run: ApiRun): Promise<"done" | "cut"> {
   if (pr === "cut") return "cut";
   const records: JobRecord[] = [];
   const reported: ReadAttempt[] = [];
-  let result: "done" | "cut" = "done";
-  for (const attempt of attempts) {
+  const whole = await inOrder(attempts, async (attempt) => {
     const read = await readAttempt(ctx, run, attempt, pr);
-    if (read === "cut") {
-      result = "cut";
-      break;
-    }
+    if (read === "cut") return false;
     records.push(...read);
     reported.push({
       repo: ctx.repo,
@@ -262,14 +256,15 @@ async function readRun(ctx: Ctx, run: ApiRun): Promise<"done" | "cut"> {
       latestAttempt: run.runAttempt,
       jobCount: read.length,
     });
-  }
+    return true;
+  });
   // The attempts read before a rate limit are kept: the next read starts after them.
   if (records.length > 0) {
     ctx.records.push(...records);
     await ctx.onRecords(records);
   }
   if (reported.length > 0) await ctx.onAttempts(reported);
-  return result;
+  return whole ? "done" : "cut";
 }
 
 function heldByRun(held: readonly HeldAttempt[]): Map<number, Set<number>> {
@@ -311,8 +306,8 @@ export async function readGitHubActions(
     ctx.api,
     `${API_BASE}/repos/${options.repo}/actions/runs?per_page=100`,
     listRuns,
-    async (items) => {
-      for (const item of items) {
+    async (items) =>
+      inOrder(items, async (item) => {
         const run = parseRun(item);
         if (Date.parse(run.createdAt) < sinceMs) return false;
         ctx.listed.set(run.id, { createdAt: run.createdAt, runAttempt: run.runAttempt });
@@ -321,9 +316,8 @@ export async function readGitHubActions(
           cutShort = true;
           return false;
         }
-      }
-      return true;
-    },
+        return true;
+      }),
   );
   // The runs listing itself missing is a wrong repo, not a deleted run.
   if (listed === "gone")

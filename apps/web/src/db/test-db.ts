@@ -47,8 +47,8 @@ export function testDb({ failBatchAt, onStatement }: TestDbOptions = {}) {
     return { rows: method === "get" ? (rows[0] ?? []) : rows };
   };
   return drizzle(
-    async (query, params, method) => exec(query, params, method),
-    async (queries) => {
+    async (query, params: SQLInputValue[], method) => exec(query, params, method),
+    async (queries: { sql: string; params: SQLInputValue[]; method: Method }[]) => {
       sqlite.exec("BEGIN");
       try {
         const results = queries.map(({ sql, params, method }, at) => {

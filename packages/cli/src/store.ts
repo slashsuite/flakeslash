@@ -9,6 +9,7 @@ import { dirname } from "node:path";
 import { ATTEMPT_SCHEMA, attemptStore } from "./attempt-store.ts";
 import { CATALOGUE_SCHEMA, catalogueStore, migrateCatalogue } from "./catalogue-store.ts";
 import { COMPARE_SCHEMA, compareStore } from "./compare-store.ts";
+import { annotationsOf, stepsOf } from "./stored-json.ts";
 import {
   isRunner,
   type JobExcerpt,
@@ -120,8 +121,8 @@ function jobFromRow(row: JobRow): JobRecord {
     conclusion: row.conclusion,
     startedAt: row.started_at,
     completedAt: row.completed_at,
-    steps: JSON.parse(row.steps),
-    annotations: JSON.parse(row.annotations),
+    steps: stepsOf(row.steps),
+    annotations: annotationsOf(row.annotations),
   };
 }
 

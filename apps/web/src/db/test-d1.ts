@@ -20,15 +20,18 @@ export async function d1Db(): Promise<{
   dispose: () => Promise<void>;
 }> {
   const proxy = await getPlatformProxy<{ DB: D1Database }>({ configPath: CONFIG, persist: false });
-  for (const file of readdirSync(MIGRATIONS)
+  // The migrations in order, one statement after another.
+  const statements = readdirSync(MIGRATIONS)
     .filter((f) => f.endsWith(".sql"))
-    .toSorted()) {
-    for (const stmt of readFileSync(new URL(file, MIGRATIONS), "utf8").split(
-      "--> statement-breakpoint",
-    )) {
-      if (stmt.trim()) await proxy.env.DB.prepare(stmt).run();
-    }
-  }
+    .toSorted()
+    .flatMap((file) =>
+      readFileSync(new URL(file, MIGRATIONS), "utf8").split("--> statement-breakpoint"),
+    )
+    .filter((stmt) => stmt.trim());
+  await statements.reduce(async (before, stmt) => {
+    await before;
+    await proxy.env.DB.prepare(stmt).run();
+  }, Promise.resolve());
   return {
     db: drizzle(proxy.env.DB, { schema }),
     d1: proxy.env.DB,
