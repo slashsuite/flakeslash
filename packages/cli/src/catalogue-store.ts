@@ -10,7 +10,7 @@ import {
   type ModelCall,
   type Store,
 } from "@hackcove/flakeslash-engine";
-import { explanationOf, signaturesOf } from "./stored-json.ts";
+import { explanationOf, signaturesOf } from "@hackcove/flakeslash-engine";
 
 export const CATALOGUE_SCHEMA = `
 CREATE TABLE IF NOT EXISTS issues (

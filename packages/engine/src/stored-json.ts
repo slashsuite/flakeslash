@@ -1,13 +1,10 @@
 /**
- * Readers for the JSON text the local store keeps in a column, each checking the shape it returns, so a
- * row the CLI did not write fails loudly instead of reaching the engine as the wrong type.
+ * Readers for the JSON text a store (the CLI's SQLite, the web app's D1) keeps in a column, each checking the shape it returns, so a
+ * row the engine did not write fails loudly instead of reaching the engine as the wrong type.
  */
-import {
-  KINDS,
-  type Explanation,
-  type IssueSignature,
-  type JobRecord,
-} from "@hackcove/flakeslash-engine";
+import type { Explanation, IssueSignature } from "./catalogue.ts";
+import type { JobRecord } from "./providers/github-actions.ts";
+import { KINDS } from "./starter-signatures.ts";
 
 type JobStep = JobRecord["steps"][number];
 type JobAnnotation = JobRecord["annotations"][number];

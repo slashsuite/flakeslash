@@ -43,6 +43,8 @@ export { cleanLog, cutLog } from "./excerpt.ts";
 
 export { redact } from "./redact.ts";
 
+export { annotationsOf, explanationOf, signaturesOf, stepsOf } from "./stored-json.ts";
+
 export {
   createModelClient,
   type ModelClient,

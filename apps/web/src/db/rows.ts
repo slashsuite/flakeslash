@@ -4,28 +4,19 @@
  */
 import {
   KINDS,
+  annotationsOf,
+  explanationOf,
   isRunner,
+  signaturesOf,
+  stepsOf,
   type CompareResult,
-  type Explanation,
   type Failure,
   type Issue,
-  type IssueSignature,
   type JobExcerpt,
   type JobRecord,
   type ModelCall,
 } from "@hackcove/flakeslash-engine";
 import type { compares, failures, issues, jobs } from "./schema.ts";
-
-/** `text` parsed as JSON, checked by `holds`; anything else is a row the store cannot read. */
-function fromJson<T>(text: string, holds: (value: unknown) => value is T, what: string): T {
-  const value: unknown = JSON.parse(text);
-  if (!holds(value)) throw new Error(`the store holds unreadable ${what}`);
-  return value;
-}
-
-const isList = <T>(value: unknown): value is T[] => Array.isArray(value);
-const isExplanation = (value: unknown): value is Explanation =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 export function statusOf(value: string): JobExcerpt["status"] {
   if (value !== "kept" && value !== "gone") {
@@ -65,12 +56,8 @@ export function jobFromRow(row: typeof jobs.$inferSelect): JobRecord {
     conclusion: row.conclusion,
     startedAt: row.startedAt,
     completedAt: row.completedAt,
-    steps: fromJson(row.steps, isList<JobRecord["steps"][number]>, "job steps"),
-    annotations: fromJson(
-      row.annotations,
-      isList<JobRecord["annotations"][number]>,
-      "job annotations",
-    ),
+    steps: stepsOf(row.steps),
+    annotations: annotationsOf(row.annotations),
   };
 }
 
@@ -80,11 +67,8 @@ export function issueFromRow(row: typeof issues.$inferSelect): Issue {
   if (row.status !== "potential" && row.status !== "confirmed" && row.status !== "dismissed") {
     throw new Error(`the store holds an unknown issue status: ${row.status}`);
   }
-  const signatures = fromJson(row.signatures, isList<IssueSignature>, "issue signatures");
-  const explanation =
-    row.explanation === null
-      ? null
-      : fromJson(row.explanation, isExplanation, "an issue explanation");
+  const signatures = signaturesOf(row.signatures);
+  const explanation = row.explanation === null ? null : explanationOf(row.explanation);
   return {
     id: row.id,
     name: row.name,
