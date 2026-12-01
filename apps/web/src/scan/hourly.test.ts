@@ -235,10 +235,13 @@ describe("the hourly scan: a secondary rate limit", () => {
       { message: "You have exceeded a secondary rate limit. Please wait a few minutes." },
       { status: 403 },
     );
-    await batch(db, acme(routes).fetch).done;
+    const result = await batch(db, acme(routes).fetch).done;
+    expect(result.stop).toBe("rate-limit");
+    expect(result.scanned.map((turn) => turn.name)).toEqual([ONE]);
     const q: Db = db;
     const turn = (await q.select().from(repos)).find((r) => r.name === ONE);
-    expect(turn?.lastError ?? null).toBeNull();
+    expect(turn).toBeDefined();
+    expect(turn?.lastError).toBeNull();
   });
 });
 
