@@ -16,6 +16,7 @@ import {
 } from "../../engine/test/github-fake.ts";
 import { openSqliteStore } from "../src/store.ts";
 import { MODEL_ARGS, reply, stub } from "./model-stub.ts";
+import { firstRepo, issueJson } from "./json-out.ts";
 import { SINCE, playwrightLog, routesOf, text, useScan } from "./scan-harness.ts";
 
 const SCAN_ARGS = ["scan", REPO, "--since", SINCE];
@@ -37,7 +38,7 @@ describe("flakeslash issue", () => {
       ),
     );
     expect((await scan.exec(SCAN_ARGS, gh)).code).toBe(0);
-    const listed: { id: string; name: string }[] = JSON.parse(
+    const listed: { id: string; name: string }[] = issueJson(
       (await issue("list", "--json")).out,
     ).issues;
     const idOf = (fragment: string) => listed.find((row) => row.name.includes(fragment))?.id ?? "";
@@ -108,8 +109,8 @@ describe("flakeslash issue", () => {
     expect(shown.out).toContain("1 dismissed (--all shows them)");
     const all = await issue("list", "--all");
     expect(all.out).toContain(`${id.slice(0, 16)}  dismissed`);
-    expect(JSON.parse((await issue("list", "--json")).out).issues).toHaveLength(1);
-    expect(JSON.parse((await issue("list", "--all", "--json")).out).issues).toHaveLength(2);
+    expect(issueJson((await issue("list", "--json")).out).issues).toHaveLength(1);
+    expect(issueJson((await issue("list", "--all", "--json")).out).issues).toHaveLength(2);
   });
 
   it("a new failure that matches a dismissed issue joins it, and it stays dismissed even in a proven flake", async () => {
@@ -136,7 +137,7 @@ describe("flakeslash issue", () => {
       [logPath(10)]: crash(3001),
     });
     const result = await scan.exec([...SCAN_ARGS, "--json"], gh);
-    expect(JSON.parse(result.out).repos[0].flakes).toHaveLength(1);
+    expect(firstRepo(result.out).flakes).toHaveLength(1);
 
     const issues = await scan.issues();
     expect(issues).toHaveLength(1);
@@ -152,7 +153,7 @@ describe("flakeslash issue", () => {
     expect(listed.find((line) => line.startsWith(id.slice(0, 16)))).toBe(
       `${id.slice(0, 16)}  potential  other             1  e2e/upload.spec.ts:141: uploads a file`,
     );
-    const full: { id: string }[] = JSON.parse((await issue("list", "--json")).out).issues;
+    const full: { id: string }[] = issueJson((await issue("list", "--json")).out).issues;
     expect(full.find((row) => row.id === id)).toMatchObject({
       failures: 1,
       repos: [REPO.toLowerCase()],

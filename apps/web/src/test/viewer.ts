@@ -5,7 +5,7 @@ import { createSession, sessionUser, signInGithubUser } from "#/db/users.ts";
 import { TEST_TOKEN_KEY, config, tokens } from "#/test/github-fetch.ts";
 
 /** A signed-in person, Ada, with a member organisation (acme) and her own account. Test values only. */
-export const ADA = 7;
+const ADA = 7;
 export const ACME = 101;
 export const ADA_ORG = ADA;
 export const NOW = "2026-11-15T00:00:00Z";

@@ -28,11 +28,26 @@ export interface Answer {
   tokens?: number;
 }
 
+const isSent = (value: unknown): value is Sent =>
+  typeof value === "object" &&
+  value !== null &&
+  "messages" in value &&
+  Array.isArray(value.messages) &&
+  "max_tokens" in value &&
+  typeof value.max_tokens === "number";
+
+/** The request body the client sent; throws when it is not a chat completion request. */
+function sentOf(body: string): Sent {
+  const parsed: unknown = JSON.parse(body);
+  if (!isSent(parsed)) throw new Error(`not a chat completion request: ${body}`);
+  return parsed;
+}
+
 /** A stub endpoint: `answer` gets the user message and the call number (from 1). */
 export function stub(answer: (user: string, call: number) => Answer) {
   const seen: Sent[] = [];
   const fetch: ModelFetch = async (_url, init) => {
-    const body: Sent = JSON.parse(init.body);
+    const body = sentOf(init.body);
     seen.push(body);
     const {
       status = 200,
@@ -50,7 +65,7 @@ export function stub(answer: (user: string, call: number) => Answer) {
       status,
       ok: status === 200,
       headers: { get: () => null, has: () => false },
-      json: async () => JSON.parse(payload),
+      json: async (): Promise<unknown> => JSON.parse(payload),
       text: async () => payload,
     };
   };

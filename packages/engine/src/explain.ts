@@ -13,6 +13,7 @@ import {
   parseExplanation,
   type ParsedExplanation,
 } from "./explain-reply.ts";
+import { inOrder } from "./in-order.ts";
 import type { ModelClient, ModelMessage } from "./model.ts";
 import type { JobRecord } from "./providers/github-actions.ts";
 import type { JobExcerpt, Store } from "./store.ts";
@@ -132,16 +133,18 @@ async function pickJob(run: Run, issue: Issue, scope: Scope): Promise<Picked | n
   const failures = (run.failuresOf.get(issue.id) ?? []).toSorted(
     (a, b) => b.jobId - a.jobId || byCodePoint(a.repo, b.repo),
   );
-  for (const failure of failures) {
-    if (scope === "named" && !run.named.has(failure.repo)) continue;
-    if (run.asked.has(`${failure.repo}:${failure.jobId}`)) continue;
+  let picked: Picked | null = null;
+  await inOrder(failures, async (failure) => {
+    if (scope === "named" && !run.named.has(failure.repo)) return true;
+    if (run.asked.has(`${failure.repo}:${failure.jobId}`)) return true;
     const rows = await rowsOf(run, failure.repo);
     const held = rows.excerpts.get(failure.jobId);
     const job = rows.jobs.get(failure.jobId);
-    if (held?.status !== "kept" || held.excerpt === null || job === undefined) continue;
-    return { job, excerpt: held.excerpt, repo: failure.repo };
-  }
-  return null;
+    if (held?.status !== "kept" || held.excerpt === null || job === undefined) return true;
+    picked = { job, excerpt: held.excerpt, repo: failure.repo };
+    return false;
+  });
+  return picked;
 }
 
 /** The text one failure is matched on, as `place` would have matched it. */
@@ -155,19 +158,20 @@ async function textOf(run: Run, failure: Failure): Promise<string> {
 }
 
 async function issueMatches(run: Run, issue: Issue, all: readonly string[]): Promise<boolean> {
-  for (const failure of run.failuresOf.get(issue.id) ?? []) {
+  const searched = await inOrder(run.failuresOf.get(issue.id) ?? [], async (failure) => {
     const text = await textOf(run, failure);
-    if (hasAll(all, text)) return true;
-  }
-  return false;
+    return !hasAll(all, text);
+  });
+  return !searched;
 }
 
 /** Every issue other than `issue` with a failure that contains all the strings. */
 async function hitsOf(run: Run, issue: Issue, all: readonly string[]): Promise<Issue[]> {
   const hits: Issue[] = [];
-  for (const other of run.issues.values()) {
+  await inOrder([...run.issues.values()], async (other) => {
     if (other.id !== issue.id && (await issueMatches(run, other, all))) hits.push(other);
-  }
+    return true;
+  });
   return hits;
 }
 
@@ -307,16 +311,17 @@ async function leftOut(run: Run, issue: Issue): Promise<void> {
 
 /** Everything still unexplained when a call is refused for good counts under `reason`. */
 async function refuseRest(run: Run, rest: Issue[], reason: "cap" | "stopped"): Promise<void> {
-  for (const issue of rest) {
-    if (run.issues.get(issue.id) !== issue || issue.explanation !== null) continue;
-    if (run.noExcerpt.has(issue.id)) continue;
+  await inOrder(rest, async (issue) => {
+    if (run.issues.get(issue.id) !== issue || issue.explanation !== null) return true;
+    if (run.noExcerpt.has(issue.id)) return true;
     const picked = await pickJob(run, issue, "named");
     if (picked !== null) {
       run.result.notExplained[reason] += 1;
     } else {
       await leftOut(run, issue);
     }
-  }
+    return true;
+  });
 }
 
 export async function explainIssues(options: ExplainOptions): Promise<ExplainResult> {
@@ -328,9 +333,7 @@ export async function explainIssues(options: ExplainOptions): Promise<ExplainRes
         (run.failuresOf.get(b.id)?.length ?? 0) - (run.failuresOf.get(a.id)?.length ?? 0) ||
         byCodePoint(a.id, b.id),
     );
-  for (let at = 0; at < candidates.length; at += 1) {
-    if (!(await explainOne(run, candidates, at))) break;
-  }
+  await inOrder(candidates, async (_, at) => explainOne(run, candidates, at));
   const { result } = run;
   for (const id of run.failed) {
     if (run.issues.get(id)?.explanation === null) result.notExplained.failed += 1;

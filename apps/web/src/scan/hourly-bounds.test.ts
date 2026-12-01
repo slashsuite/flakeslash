@@ -203,11 +203,14 @@ describe("the batch's bounds at the values in wrangler.jsonc", () => {
     };
     const run = counted(routes, names);
     const seen: { stop: string; requests: number; statements: number }[] = [];
-    for (let n = 0; n < 10; n += 1) {
+    // Batches an hour apart, one after another, until one scans everything (at most 10).
+    const from = async (n: number): Promise<void> => {
+      if (n >= 10) return;
       const { result, requests, statements } = await run.batch({ now: hour(n) });
       seen.push({ stop: result.stop, requests, statements });
-      if (result.stop === "all-scanned") break;
-    }
+      if (result.stop !== "all-scanned") await from(n + 1);
+    };
+    await from(0);
 
     expect(seen.at(-1)?.stop).toBe("all-scanned");
     expect(seen.length).toBeGreaterThan(1);
@@ -233,18 +236,21 @@ describe("the batch's bounds at the values in wrangler.jsonc", () => {
     const run = counted(busyHistory(repo, RUNS, hour(0)), [repo]);
     const stored = async () => {
       const q = run.db;
-      const rows = [];
-      for (const table of [attempts, jobs, excerpts]) rows.push(await q.$count(table));
+      const rows = await Promise.all([attempts, jobs, excerpts].map((table) => q.$count(table)));
       return rows.join("/");
     };
     const seen: { stop: string; requests: number; statements: number }[] = [];
-    for (let n = 0; n < 300; n += 1) {
+    // Batches one after another (at most 300) until one scans the repo and stores nothing new.
+    const from = async (n: number): Promise<void> => {
+      if (n >= 300) return;
       const before = await stored();
       // The window is held at the first batch's, so no run ages out of the 90 days mid-backfill.
       const { result, requests, statements } = await run.batch({ now: hour(0) });
       seen.push({ stop: result.stop, requests, statements });
-      if (result.scanned.some((turn) => turn.name === repo) && (await stored()) === before) break;
-    }
+      if (result.scanned.some((turn) => turn.name === repo) && (await stored()) === before) return;
+      await from(n + 1);
+    };
+    await from(0);
 
     expect(seen.length).toBeLessThanOrEqual(144);
     expect(seen.at(-1)?.stop).toBe("all-scanned");

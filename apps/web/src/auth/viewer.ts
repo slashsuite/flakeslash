@@ -95,11 +95,14 @@ async function refreshed(
     // GitHub rotates the refresh token, so a request that raced this one and refreshed first has
     // spent ours. Its tokens are in the row, or about to be: use them rather than sign out.
     const wait = deps.wait ?? sleep;
-    let winner = await rotated(deps, session, now);
-    for (let poll = 0; !winner && poll < RACE_POLLS; poll += 1) {
+    // Polls one read at a time, a wait apart, until the winner's tokens show or the polls run out.
+    const poll = async (left: number): Promise<GithubTokens | null> => {
+      const winner = await rotated(deps, session, now);
+      if (winner || left === 0) return winner;
       await wait(RACE_POLL_MS);
-      winner = await rotated(deps, session, now);
-    }
+      return poll(left - 1);
+    };
+    const winner = await poll(RACE_POLLS);
     if (winner) return winner;
   }
   await endSessionById(deps.db, session.id);

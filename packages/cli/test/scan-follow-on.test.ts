@@ -13,6 +13,7 @@ import {
   runsPath,
   shaOf,
 } from "../../engine/test/github-fake.ts";
+import { scanJson } from "./json-out.ts";
 import { SINCE, playwrightLog, text, useScan } from "./scan-harness.ts";
 
 /**
@@ -63,9 +64,9 @@ describe("flakeslash scan: a job that failed because another job did", () => {
   it("lists the follow-on jobs on the scan in --json and ranks only the test's issue", async () => {
     const result = await scan.exec(["scan", REPO, "--since", SINCE, "--json"], gatherRun());
     expect(result.code).toBe(0);
-    const { repos, catalogue } = JSON.parse(result.out);
-    expect(repos[0].followOn).toEqual([`${REPO}:11`]);
-    expect(catalogue.map((entry: { name: string }) => entry.name)).toEqual([
+    const { repos, catalogue } = scanJson(result.out);
+    expect(repos[0]?.followOn).toEqual([`${REPO}:11`]);
+    expect(catalogue?.map((entry: { name: string }) => entry.name)).toEqual([
       "e2e/upload.spec.ts:141: uploads a file",
     ]);
   });

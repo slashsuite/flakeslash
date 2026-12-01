@@ -5,13 +5,12 @@
 import type { Database } from "bun:sqlite";
 import {
   KINDS,
-  type Explanation,
   type Failure,
   type Issue,
-  type IssueSignature,
   type ModelCall,
   type Store,
 } from "@hackcove/flakeslash-engine";
+import { explanationOf, signaturesOf } from "@hackcove/flakeslash-engine";
 
 export const CATALOGUE_SCHEMA = `
 CREATE TABLE IF NOT EXISTS issues (
@@ -92,9 +91,8 @@ function issueFromRow(row: IssueRow): Issue {
   if (row.status !== "potential" && row.status !== "confirmed" && row.status !== "dismissed") {
     throw new Error(`the store holds an unknown issue status: ${row.status}`);
   }
-  const signatures: IssueSignature[] = JSON.parse(row.signatures);
-  const explanation: Explanation | null =
-    row.explanation === null ? null : JSON.parse(row.explanation);
+  const signatures = signaturesOf(row.signatures);
+  const explanation = row.explanation === null ? null : explanationOf(row.explanation);
   return {
     id: row.id,
     name: row.name,

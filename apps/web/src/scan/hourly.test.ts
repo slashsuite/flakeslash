@@ -36,13 +36,12 @@ import {
 } from "./test-app.ts";
 
 /** Runs batches an hour apart until one has nothing left to read; returns how many it took. */
-async function fill(db: BatchDb, fetch: BatchDeps["fetch"], budget: number) {
-  for (let hour = 0; hour < 30; hour += 1) {
-    const result = await batch(db, fetch, { budget, now: at(hour) }).done;
-    expect(result.requests).toBeLessThanOrEqual(budget);
-    if (result.stop === "all-scanned") return hour + 1;
-  }
-  throw new Error("the catalogue never filled");
+async function fill(db: BatchDb, fetch: BatchDeps["fetch"], budget: number, hour = 0) {
+  if (hour >= 30) throw new Error("the catalogue never filled");
+  const result = await batch(db, fetch, { budget, now: at(hour) }).done;
+  expect(result.requests).toBeLessThanOrEqual(budget);
+  if (result.stop === "all-scanned") return hour + 1;
+  return fill(db, fetch, budget, hour + 1);
 }
 
 describe("the hourly scan: a new installation", () => {
@@ -150,11 +149,13 @@ describe("the hourly scan: bounds and rotation", () => {
       { 7: ["acme/one", "acme/two", "acme/three"] },
     );
     const order: string[][] = [];
-    for (let hour = 0; hour < 4; hour += 1) {
+    // Four batches an hour apart, one after another.
+    await [0, 1, 2, 3].reduce(async (before, hour) => {
+      await before;
       const result = await batch(db, gh.fetch, { reposPerBatch: 1, now: at(hour) }).done;
       expect(result.stop).toBe("repos");
       order.push(result.scanned.map((turn) => turn.name));
-    }
+    }, Promise.resolve());
     expect(order).toEqual([[ONE], ["acme/three"], [TWO], [ONE]]);
   });
 

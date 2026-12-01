@@ -43,8 +43,9 @@ export interface GithubApp {
 }
 
 /** A field GitHub's reply must have; a reply without it is GitHub's error, named. */
-export function field(reply: unknown, name: string): string | number {
-  const value = typeof reply === "object" && reply !== null ? Reflect.get(reply, name) : undefined;
+function field(reply: unknown, name: string): string | number {
+  const value: unknown =
+    typeof reply === "object" && reply !== null ? Reflect.get(reply, name) : undefined;
   if (typeof value !== "string" && typeof value !== "number")
     throw new Error(`GitHub's reply has no ${name}`);
   return value;
@@ -113,14 +114,13 @@ export function createGithubApp(
 
   /** Every page from `path` on, each page's items picked by `pick`. */
   async function pages(auth: string, path: string, pick: (body: unknown) => unknown[]) {
-    const items: unknown[] = [];
-    let url: string | null = `${apiBase}${path}`;
-    while (url !== null) {
+    // One page after another: each next URL comes from the page before it.
+    const from = async (url: string | null, items: unknown[]): Promise<unknown[]> => {
+      if (url === null) return items;
       const page = await call(auth, "GET", url);
-      items.push(...pick(page.body));
-      url = page.next;
-    }
-    return items;
+      return from(page.next, [...items, ...pick(page.body)]);
+    };
+    return from(`${apiBase}${path}`, []);
   }
 
   async function appJwt(): Promise<string> {

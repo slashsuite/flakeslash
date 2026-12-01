@@ -43,13 +43,13 @@ export interface ScanArgs {
 /** The model flags that mean nothing without an endpoint, in the order they are checked. */
 const MODEL_FLAGS: readonly string[] = ["--model", "--cap-usd", "--price-in", "--price-out"];
 /** Every scan flag that takes a value. */
-const VALUE_FLAGS: readonly string[] = [
+const VALUE_FLAGS: ReadonlySet<string> = new Set([
   "--since",
   "--store",
   "--model-url",
   "--model-via",
   ...MODEL_FLAGS,
-];
+]);
 /** What `--model-via claude-code` refuses: the endpoint's flags, which mean nothing to it. */
 const HTTP_ONLY_FLAGS: readonly string[] = ["--model-url", "--price-in", "--price-out"];
 
@@ -163,7 +163,7 @@ function readArgs(args: readonly string[]) {
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index] ?? "";
     if (arg === "--json") json = true;
-    else if (VALUE_FLAGS.includes(arg)) {
+    else if (VALUE_FLAGS.has(arg)) {
       const value = args[index + 1];
       if (value === undefined || value.startsWith("--")) {
         throw new UsageError(`${arg} needs a value`);

@@ -21,14 +21,33 @@ export function fixture(name: string): unknown {
   return JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8"));
 }
 
-export function runsFixture(): RunsFixture {
-  return JSON.parse(
-    readFileSync(new URL("./fixtures/runs-41676366416.json", import.meta.url), "utf8"),
+function hasArray<K extends string>(value: unknown, key: K): value is Record<K, unknown[]> {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    key in value &&
+    Array.isArray(Reflect.get(value, key))
   );
 }
 
+function isRunsFixture(value: unknown): value is RunsFixture {
+  return hasArray(value, "workflow_runs");
+}
+
+function isJobsFixture(value: unknown): value is JobsFixture {
+  return hasArray(value, "jobs");
+}
+
+export function runsFixture(): RunsFixture {
+  const parsed = fixture("runs-41676366416.json");
+  if (!isRunsFixture(parsed)) throw new Error("runs fixture has no workflow_runs");
+  return parsed;
+}
+
 export function jobsFixture(name: string): JobsFixture {
-  return JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8"));
+  const parsed = fixture(name);
+  if (!isJobsFixture(parsed)) throw new Error(`jobs fixture ${name} has no jobs`);
+  return parsed;
 }
 
 /** Job ids of the real run's attempt n. */

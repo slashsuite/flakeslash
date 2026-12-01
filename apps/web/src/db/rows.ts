@@ -4,12 +4,14 @@
  */
 import {
   KINDS,
+  annotationsOf,
+  explanationOf,
   isRunner,
+  signaturesOf,
+  stepsOf,
   type CompareResult,
-  type Explanation,
   type Failure,
   type Issue,
-  type IssueSignature,
   type JobExcerpt,
   type JobRecord,
   type ModelCall,
@@ -23,7 +25,7 @@ export function statusOf(value: string): JobExcerpt["status"] {
   return value;
 }
 
-export function providerOf(value: string): JobRecord["provider"] {
+function providerOf(value: string): JobRecord["provider"] {
   if (value !== "github-actions") throw new Error(`the store holds an unknown provider: ${value}`);
   return value;
 }
@@ -54,8 +56,8 @@ export function jobFromRow(row: typeof jobs.$inferSelect): JobRecord {
     conclusion: row.conclusion,
     startedAt: row.startedAt,
     completedAt: row.completedAt,
-    steps: JSON.parse(row.steps),
-    annotations: JSON.parse(row.annotations),
+    steps: stepsOf(row.steps),
+    annotations: annotationsOf(row.annotations),
   };
 }
 
@@ -65,9 +67,8 @@ export function issueFromRow(row: typeof issues.$inferSelect): Issue {
   if (row.status !== "potential" && row.status !== "confirmed" && row.status !== "dismissed") {
     throw new Error(`the store holds an unknown issue status: ${row.status}`);
   }
-  const signatures: IssueSignature[] = JSON.parse(row.signatures);
-  const explanation: Explanation | null =
-    row.explanation === null ? null : JSON.parse(row.explanation);
+  const signatures = signaturesOf(row.signatures);
+  const explanation = row.explanation === null ? null : explanationOf(row.explanation);
   return {
     id: row.id,
     name: row.name,

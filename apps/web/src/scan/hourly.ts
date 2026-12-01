@@ -39,7 +39,7 @@ export interface BatchDeps {
 }
 
 /** Why the batch stopped scanning. */
-export type Stop =
+type Stop =
   | "not-configured"
   | "no-installations"
   | "all-scanned"
@@ -141,18 +141,20 @@ async function storeFailure(q: Db, turn: Turn, error: unknown, now: Date): Promi
 async function scanTurns(deps: BatchDeps, github: Budgeted, { todo, more }: Picked) {
   const since = new Date(deps.now.getTime() - WINDOW_DAYS * DAY_MS).toISOString();
   const scanned: BatchResult["scanned"] = [];
-  for (const turn of todo) {
-    if (github.spent()) return { scanned, stop: "budget" as const };
+  // One turn at a time, in order: each spends the shared budget, and any stop ends the rest.
+  const from = async (at: number): Promise<BatchResult["stop"]> => {
+    const turn = todo[at];
+    if (github.spent()) return "budget";
+    if (turn === undefined) return more ? "repos" : "all-scanned";
     const ended = await scanTurn(deps, github, turn, since);
-    if (ended === "cap-before-turn") return { scanned, stop: "d1-cap" as const };
+    if (ended === "cap-before-turn") return "d1-cap";
     scanned.push({ orgId: turn.orgId, name: turn.name });
-    if (ended === "cap") return { scanned, stop: "d1-cap" as const };
-    if (ended === "cut") {
-      return { scanned, stop: github.spent() ? ("budget" as const) : ("rate-limit" as const) };
-    }
-  }
-  if (github.spent()) return { scanned, stop: "budget" as const };
-  return { scanned, stop: more ? ("repos" as const) : ("all-scanned" as const) };
+    if (ended === "cap") return "d1-cap";
+    if (ended === "cut") return github.spent() ? "budget" : "rate-limit";
+    return from(at + 1);
+  };
+  const stop = await from(0);
+  return { scanned, stop };
 }
 
 /** Runs one batch. Never throws for GitHub's sake; a failed D1 write while scanning does. */
@@ -195,7 +197,7 @@ export interface ScanEnv {
 }
 
 /** The App's config, or null when the id or the key is empty. */
-export function appConfigOf(env: ScanEnv): GithubAppConfig | null {
+function appConfigOf(env: ScanEnv): GithubAppConfig | null {
   const appId = env.GITHUB_APP_ID?.trim();
   const privateKey = env.GITHUB_APP_PRIVATE_KEY?.trim();
   if (!appId || !privateKey) return null;

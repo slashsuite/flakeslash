@@ -20,7 +20,7 @@ export type FetchLike = (
   init: { headers: Record<string, string>; redirect?: "manual" },
 ) => Promise<FetchResponse>;
 
-export type ApiResult =
+type ApiResult =
   | { status: "ok"; body: unknown; next: string | null }
   | { status: "rate-limited" }
   | { status: "missing" };
@@ -99,6 +99,19 @@ function isTransient(res: FetchResponse): boolean {
   return res.status === 500 || res.status === 502 || res.status === 503 || res.status === 504;
 }
 
+/** Fetches once, then again after each delay in turn while the answer is transient. */
+async function retried(
+  attempt: () => Promise<FetchResponse>,
+  wait: Wait,
+  delays: readonly number[],
+): Promise<FetchResponse> {
+  const res = await attempt();
+  const [delay, ...rest] = delays;
+  if (delay === undefined || !isTransient(res)) return res;
+  await wait(delay);
+  return retried(attempt, wait, rest);
+}
+
 export function createApi(
   fetchImpl: FetchLike,
   token: string | undefined,
@@ -112,13 +125,8 @@ export function createApi(
   if (token !== undefined && token !== "") headers.authorization = `Bearer ${token}`;
   return {
     async get(url) {
-      let res = await fetchImpl(url, { headers });
       // One retry per delay: the first attempt plus one per wait, three in all.
-      for (const delay of PAGE_BACKOFF_MS) {
-        if (!isTransient(res)) break;
-        await wait(delay);
-        res = await fetchImpl(url, { headers });
-      }
+      const res = await retried(() => fetchImpl(url, { headers }), wait, PAGE_BACKOFF_MS);
       if (isRateLimited(res)) return { status: "rate-limited" };
       if (res.status === 404 || res.status === 422) return { status: "missing" };
       if (!res.ok) throw new GitHubApiError(res.status, url);

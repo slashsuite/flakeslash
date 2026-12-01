@@ -39,7 +39,9 @@ export function capStatements(d1: D1Database, cap: number): D1Database {
     get(target, name) {
       if (name !== "prepare") {
         const value: unknown = Reflect.get(target, name, target);
-        return typeof value === "function" ? value.bind(target) : value;
+        if (typeof value !== "function") return value;
+        const bound: unknown = value.bind(target);
+        return bound;
       }
       return (query: string) => {
         if (prepared >= cap) throw new D1CapReached(cap);

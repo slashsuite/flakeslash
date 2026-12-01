@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { REPO, fakeGitHub } from "../../engine/test/github-fake.ts";
 import { openSqliteStore } from "../src/store.ts";
 import { MODEL_ARGS, SCAN, echo, err, log, reply, stub } from "./model-stub.ts";
+import { scanJson } from "./json-out.ts";
 import { SINCE, playwrightLog, routesOf, text, useScan } from "./scan-harness.ts";
 
 const compare = (a: number | string, b: number | string): number => {
@@ -38,7 +39,7 @@ describe("flakeslash scan: explanations", () => {
     expect((await scan.issues())[0]?.explanation).toBeNull();
 
     const asJson = await scan.exec([...SCAN, "--json"], gh, env, never);
-    expect(JSON.parse(asJson.out).explanations).toBeNull();
+    expect(scanJson(asJson.out).explanations).toBeNull();
   });
 
   it("explains an unexplained issue once, and the next matching log joins it with no call", async () => {

@@ -42,7 +42,10 @@ describe("the D1 store: issues and failures", () => {
   });
 
   it("merges issues in one step: failures and model calls move, the merged issue goes", async () => {
-    for (const id of ["key:a", "key:b", "key:c"]) await store.writeIssue(issue(id));
+    await ["key:a", "key:b", "key:c"].reduce(async (before, id) => {
+      await before;
+      await store.writeIssue(issue(id));
+    }, Promise.resolve());
     await store.writeFailures([failure(1, "key:a"), failure(2, "key:b"), failure(3, "key:c")]);
     await store.writeModelCall({ repo: REPO, jobId: 2, issueId: "key:b", outcome: "invalid" });
 

@@ -255,7 +255,10 @@ describe("the SQLite store", () => {
         location: null,
         errorLine: "",
       });
-      for (const id of ["key:a", "key:b", "key:c"]) await store.writeIssue(issue(id));
+      await ["key:a", "key:b", "key:c"].reduce(async (previous, id) => {
+        await previous;
+        await store.writeIssue(issue(id));
+      }, Promise.resolve());
       await store.writeFailures([failure(1, "key:a"), failure(2, "key:b"), failure(3, "key:c")]);
       await store.writeModelCall({ repo: REPO, jobId: 2, issueId: "key:b", outcome: "invalid" });
 

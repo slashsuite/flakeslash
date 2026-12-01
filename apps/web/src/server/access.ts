@@ -97,14 +97,13 @@ async function bodyOf(viewer: Viewer, path: string, res: Response): Promise<unkn
  */
 async function githubPages(viewer: Viewer, path: string): Promise<unknown[]> {
   const base = viewer.apiBase.replace(/\/+$/, "");
-  const pages: unknown[] = [];
-  let url: string | null = `${base}${path}`;
-  while (url !== null) {
+  // One page after another: each next URL comes from the page before it.
+  const from = async (url: string | null, pages: unknown[]): Promise<unknown[]> => {
+    if (url === null) return pages;
     const page = await githubFetch(viewer, new URL(url));
-    pages.push(page.body);
-    url = nextLink(page.res.headers.get("link"), base);
-  }
-  return pages;
+    return from(nextLink(page.res.headers.get("link"), base), [...pages, page.body]);
+  };
+  return from(`${base}${path}`, []);
 }
 
 async function rateLimited(res: Response): Promise<boolean> {

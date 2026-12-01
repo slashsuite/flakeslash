@@ -53,7 +53,10 @@ describe("readGitHubActions: attempts", () => {
       annotations: [],
     });
     expect(gate?.steps.length).toBeGreaterThan(0);
-    expect(gate?.steps[0]).toEqual({ name: expect.any(String), conclusion: expect.any(String) });
+    const step = gate?.steps[0];
+    expect(Object.keys(step ?? {}).toSorted()).toEqual(["conclusion", "name"]);
+    expect(typeof step?.name).toBe("string");
+    expect(typeof step?.conclusion).toBe("string");
     // The run reads success, yet its failed records are kept: the latest attempt passed.
     expect(runsFixture().workflow_runs[0]?.conclusion).toBe("success");
     const failed = records.filter((r) => r.conclusion === "failure");

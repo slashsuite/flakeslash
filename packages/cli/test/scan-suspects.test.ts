@@ -13,6 +13,7 @@ import {
   runsPath,
   shaOf,
 } from "../../engine/test/github-fake.ts";
+import { firstRepo } from "./json-out.ts";
 import { SINCE, playwrightLog, text, useScan } from "./scan-harness.ts";
 
 const FAILED_SHA = shaOf(1);
@@ -62,7 +63,7 @@ describe("flakeslash scan: suspects", () => {
 
     const first = await scan.exec(["scan", REPO, "--since", SINCE, "--json"], gh);
     expect(first.code).toBe(0);
-    const [repo] = JSON.parse(first.out).repos;
+    const repo = firstRepo(first.out);
     expect(repo.flakes).toEqual([]);
     expect(repo.suspects).toEqual([
       expect.objectContaining({
@@ -76,7 +77,7 @@ describe("flakeslash scan: suspects", () => {
 
     const second = await scan.exec(["scan", REPO, "--since", SINCE, "--json"], gh);
     expect(second.code).toBe(0);
-    expect(JSON.parse(second.out).repos[0].suspects).toHaveLength(1);
+    expect(firstRepo(second.out).suspects).toHaveLength(1);
     expect(gh.paths.filter((path) => path === COMPARE)).toHaveLength(1);
 
     const listed = await scan.exec(["scan", REPO, "--since", SINCE], gh);

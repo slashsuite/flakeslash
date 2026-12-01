@@ -309,9 +309,10 @@ describe("signatures: bun test output", () => {
   it("merges five bun tests that time out on one note into one entry with no test", () => {
     const text = [
       "##[group]test/many.test.ts:",
-      ...[1, 2, 3, 4, 5]
-        .map((n) => [`✗ many > test ${n} [5000.00ms]`, "  ^ this test timed out after 5000ms."])
-        .flat(),
+      ...[1, 2, 3, 4, 5].flatMap((n) => [
+        `✗ many > test ${n} [5000.00ms]`,
+        "  ^ this test timed out after 5000ms.",
+      ]),
       "##[endgroup]",
     ].join("\n");
     const entry = only(text);

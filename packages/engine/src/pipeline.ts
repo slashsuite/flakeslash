@@ -15,6 +15,7 @@ import {
   type FetchLike,
   type JobRecord,
 } from "./providers/github-actions.ts";
+import { inOrder } from "./in-order.ts";
 import { redact } from "./redact.ts";
 import { signatures } from "./signature.ts";
 import { followOnJobs } from "./follow-on.ts";
@@ -86,13 +87,13 @@ async function readLogs(
   let kept = 0;
   let gone = 0;
   if (cutShort) return { kept, gone, left: todo.length };
-  for (const job of todo) {
+  await inOrder(todo, async (job) => {
     const log = await readJobLog({
       job,
       fetch: options.fetch,
       ...(options.token === undefined ? {} : { token: options.token }),
     });
-    if (log.status === "try-later") break;
+    if (log.status === "try-later") return false;
     const row = { repo, jobId: job.jobId, url: job.url };
     if (log.status === "ok") {
       await store.writeExcerpt({
@@ -105,7 +106,8 @@ async function readLogs(
       await store.writeExcerpt({ ...row, status: "gone", excerpt: null });
       gone += 1;
     }
-  }
+    return true;
+  });
   return { kept, gone, left: todo.length - kept - gone };
 }
 
@@ -124,20 +126,22 @@ async function groupFailures(
   const excerpts = new Map((await store.readExcerpts(repo)).map((row) => [row.jobId, row]));
   const touched = new Set<string>();
   let failures = 0;
-  for (const job of jobs) {
+  await inOrder(jobs, async (job) => {
     const row = excerpts.get(job.jobId);
-    if (outcomeOf(job) !== "failed" || row === undefined || done.has(job.jobId)) continue;
+    if (outcomeOf(job) !== "failed" || row === undefined || done.has(job.jobId)) return true;
     const excerpt = row.excerpt ?? "";
     const made: Failure[] = [];
-    for (const entry of signatures(excerpt, job)) {
+    await inOrder(signatures(excerpt, job), async (entry) => {
       const { issue, created } = place(entry, matchText(entry, excerpt, job), job, issues);
       if (created) await store.writeIssue(issue);
       made.push(failureFrom(entry, job, issue.id));
-    }
+      return true;
+    });
     await store.writeFailures(made);
     failures += made.length;
     for (const failure of made) touched.add(failure.issueId);
-  }
+    return true;
+  });
   return { failures, touched: touched.size };
 }
 
@@ -157,12 +161,14 @@ async function confirmIssues(
     ),
   );
   if (proven.size === 0) return;
-  for (const failure of failures) {
+  await inOrder(failures, async (failure) => {
     const issue = issues.get(failure.issueId);
-    if (!proven.has(failure.url) || issue === undefined || issue.status !== "potential") continue;
+    if (!proven.has(failure.url) || issue === undefined || issue.status !== "potential")
+      return true;
     issue.status = "confirmed";
     await store.writeIssue(issue);
-  }
+    return true;
+  });
 }
 
 /**

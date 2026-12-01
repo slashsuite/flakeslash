@@ -19,7 +19,7 @@ import {
 } from "@hackcove/flakeslash-engine";
 
 /** A stored compare: GitHub's answer for the commits `base` to `head` of `repo`. */
-export interface StoredCompare {
+interface StoredCompare {
   repo: string;
   base: string;
   head: string;

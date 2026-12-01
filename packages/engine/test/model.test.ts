@@ -13,6 +13,23 @@ interface Seen {
   body: { model: string; messages: unknown; max_tokens: number };
 }
 
+/** The JSON body of a request the stub saw, checked to be a model request. */
+function seenBody(raw: string): Seen["body"] {
+  const parsed: unknown = JSON.parse(raw);
+  if (
+    typeof parsed !== "object" ||
+    parsed === null ||
+    !("model" in parsed) ||
+    typeof parsed.model !== "string" ||
+    !("max_tokens" in parsed) ||
+    typeof parsed.max_tokens !== "number"
+  ) {
+    throw new Error("not a model request");
+  }
+  const messages: unknown = "messages" in parsed ? parsed.messages : undefined;
+  return { model: parsed.model, messages, max_tokens: parsed.max_tokens };
+}
+
 /** A stub endpoint: each call takes the next reply from `replies` (the last one repeats). */
 function stub(replies: Array<() => Promise<FetchResponse> | FetchResponse>): {
   fetch: ModelFetch;
@@ -20,7 +37,7 @@ function stub(replies: Array<() => Promise<FetchResponse> | FetchResponse>): {
 } {
   const seen: Seen[] = [];
   const fetch: ModelFetch = async (url, init) => {
-    seen.push({ url, headers: init.headers, body: JSON.parse(init.body) });
+    seen.push({ url, headers: init.headers, body: seenBody(init.body) });
     const next = replies[Math.min(seen.length - 1, replies.length - 1)];
     if (next === undefined) throw new Error("no reply set");
     return next();
@@ -34,7 +51,10 @@ function reply(status: number, body: unknown): () => FetchResponse {
     status,
     ok: status >= 200 && status < 300,
     headers: { get: () => null, has: () => false },
-    json: async () => JSON.parse(text),
+    json: async (): Promise<unknown> => {
+      const parsed: unknown = JSON.parse(text);
+      return parsed;
+    },
     text: async () => text,
   });
 }

@@ -107,14 +107,12 @@ describe("findSuspects", () => {
     const records = failThenPass();
     const failures = [failureAt(records[0]?.url ?? "", "e2e/upload.spec.ts")];
 
-    for (const touched of [
-      "e2e/upload.spec.ts",
-      "pkg/e2e/upload.spec.ts",
-      "./e2e/upload.spec.ts",
-    ]) {
-      const { compare } = countingCompare([touched, "src/other.ts"]);
-      expect(await findSuspects(records, failures, compare)).toEqual([]);
-    }
+    const found = await Promise.all(
+      ["e2e/upload.spec.ts", "pkg/e2e/upload.spec.ts", "./e2e/upload.spec.ts"].map((touched) =>
+        findSuspects(records, failures, countingCompare([touched, "src/other.ts"]).compare),
+      ),
+    );
+    expect(found).toEqual([[], [], []]);
   });
 
   it("a suspect is no flake: it never reaches the flake rule, so the job's rate has no flaky commit", async () => {
@@ -157,9 +155,12 @@ describe("findSuspects", () => {
       { status: "rate-limited" },
       { status: "ok", files: Array.from({ length: 300 }, (_, at) => `src/f${at}.ts`) },
     ];
-    for (const answer of answers) {
-      const compare: Compare = async () => answer;
-      expect(await findSuspects(records, failures, compare)).toEqual([]);
-    }
+    const found = await Promise.all(
+      answers.map((answer) => {
+        const compare: Compare = async () => answer;
+        return findSuspects(records, failures, compare);
+      }),
+    );
+    expect(found).toEqual([[], [], []]);
   });
 });

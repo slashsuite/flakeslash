@@ -150,7 +150,11 @@ async function writeRecords(db: BatchDb, held: Held, expiring: Set<string>) {
   const before = await readRecords(db, held.orgId);
   const flakes = findJobFlakes(held.jobs, followOnJobs(held.jobs, held.failures));
   const rows = flakeRecordRows(held, flakes, expiring, new Set(before.map(flakeKey)));
-  for (const statement of inserts(db, flakeRecords, rows)) await runBatch(db, [statement]);
+  // One statement after another, in order, so the D1 cap stops between them.
+  await inserts(db, flakeRecords, rows).reduce(async (prior, statement) => {
+    await prior;
+    await runBatch(db, [statement]);
+  }, Promise.resolve());
   return { written: rows.length, records: [...before, ...rows] };
 }
 
@@ -175,9 +179,10 @@ async function writeTotals(
       days.set(key, [run.repo, day]);
     }
   }
-  for (const [repo, day] of days.values()) {
+  await [...days.values()].reduce(async (prior, [repo, day]) => {
+    await prior;
     await runBatch(db, inserts(db, dailyTotals, dailyTotalRows(held, repo, day, records)));
-  }
+  }, Promise.resolve());
   return days.size;
 }
 

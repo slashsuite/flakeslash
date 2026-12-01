@@ -37,12 +37,17 @@ A change is green when all of these pass **from the worktree**:
 ```bash
 bun install                       # FIRST: a fresh worktree has no node_modules
 bun run typecheck                 # moon run :typecheck  (tsc, strict)
-bun run lint                      # moon run :lint  (oxlint --type-aware --deny-warnings + check-slop)
+bun run lint                      # moon run :lint  (oxlint --type-aware --deny-warnings + check-slop), then knip
+bun run audit                     # bun audit (CI runs it right after the install)
 bun run format:check              # oxfmt --check  (`bun run format` fixes)
 bun run test                      # moon run :test  (Vitest under the Bun runtime)
 bun run build                     # moon run :build  (cli bundle, web)
 bun run test:e2e                  # moon run :test-e2e  (Playwright, web)
 ```
+
+`bun run audit` ignores one advisory, GHSA-67mh-4wv8-2f99 (esbuild 0.18.20 via drizzle-kit 0.31 >
+@esbuild-kit/core-utils): it affects only esbuild's dev `serve`, which that path never starts. It goes when
+drizzle-kit 1.0 is stable.
 
 One project: `bunx moon run engine:test`, `bunx moon run cli:lint`. A task id cannot hold a colon, so
 the e2e task is `test-e2e` (`bunx moon run web:test-e2e`); the root script keeps the name `test:e2e`.

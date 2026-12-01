@@ -18,15 +18,21 @@ let held: { db: BatchDb; dispose: () => Promise<void> };
 
 beforeAll(async () => {
   held = await d1Db();
-  for (let at = 0; at < COUNT; at += 20)
-    await held.db.insert(organisations).values(
-      ids.slice(at, at + 20).map((id) => ({
-        id,
-        login: login(id),
-        type: "Organization" as const,
-        createdAt: "2026-11-15T00:00:00Z",
-      })),
-    );
+  const chunks = Array.from({ length: Math.ceil(COUNT / 20) }, (_, n) =>
+    ids.slice(n * 20, n * 20 + 20),
+  );
+  await Promise.all(
+    chunks.map((chunk) =>
+      held.db.insert(organisations).values(
+        chunk.map((id) => ({
+          id,
+          login: login(id),
+          type: "Organization" as const,
+          createdAt: "2026-11-15T00:00:00Z",
+        })),
+      ),
+    ),
+  );
 }, 60_000);
 
 afterAll(() => held?.dispose());

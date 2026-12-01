@@ -36,10 +36,10 @@ export const APP: GithubAppConfig = {
   apiBase: API,
 };
 
-export const INSTALLATIONS = "/app/installations?per_page=100";
-export const REPOSITORIES = "/installation/repositories?per_page=100";
+const INSTALLATIONS = "/app/installations?per_page=100";
+const REPOSITORIES = "/installation/repositories?per_page=100";
 export const tokenPath = (id: number) => `/app/installations/${id}/access_tokens`;
-export const tokenOf = (id: number) => `ghs_installation_${id}`;
+const tokenOf = (id: number) => `ghs_installation_${id}`;
 
 /** An installation as GitHub lists it, on account `accountId` (`login`). */
 export function installation(
@@ -199,15 +199,17 @@ export function batch(db: BatchDb, fetch: BatchDeps["fetch"], overrides: Partial
 /** What a reader of the catalogue sees, per `d1Store`. */
 export async function catalogue(db: BatchDb, orgId = ACME, names = [ONE, TWO]) {
   const store = d1Store(db, orgId);
-  const perRepo = [];
-  for (const repo of names) {
-    perRepo.push({
-      repo,
-      jobs: await store.readJobs(repo),
-      excerpts: await store.readExcerpts(repo),
-      held: await store.heldAttempts(repo),
-    });
-  }
+  // Reads only, so they run together; Promise.all keeps `names` order.
+  const perRepo = await Promise.all(
+    names.map(async (repo) => {
+      const [jobRows, excerptRows, held] = await Promise.all([
+        store.readJobs(repo),
+        store.readExcerpts(repo),
+        store.heldAttempts(repo),
+      ]);
+      return { repo, jobs: jobRows, excerpts: excerptRows, held };
+    }),
+  );
   return { issues: await store.readIssues(), failures: await store.readFailures(), perRepo };
 }
 
