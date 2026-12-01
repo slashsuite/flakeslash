@@ -41,8 +41,8 @@ export interface ScanBatch {
 }
 
 /**
- * What a repo's failed turn stores. A 403 that reaches the scan is a refusal (the engine retries a rate
- * limit's 403 itself), and the only 404 it throws is the runs listing it cannot see: both are the App
+ * What a repo's failed turn stores. A 403 that reaches the scan is a refusal (the engine cuts the read on a
+ * rate limit's 403 instead of throwing), and the only 404 it throws is the runs listing it cannot see: both are the App
  * missing Actions read on the repo.
  */
 export function repoErrorOf(error: unknown): string {

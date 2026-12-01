@@ -227,6 +227,21 @@ describe("the hourly scan: bounds and rotation", () => {
   });
 });
 
+describe("the hourly scan: a secondary rate limit", () => {
+  it("does not store a header-less secondary-limit 403 as a missing Actions read", async () => {
+    const db = testDb();
+    const routes = history();
+    routes[runsPath(ONE)] = json(
+      { message: "You have exceeded a secondary rate limit. Please wait a few minutes." },
+      { status: 403 },
+    );
+    await batch(db, acme(routes).fetch).done;
+    const q: Db = db;
+    const turn = (await q.select().from(repos)).find((r) => r.name === ONE);
+    expect(turn?.lastError ?? null).toBeNull();
+  });
+});
+
 describe("the hourly scan: what a later batch picks up", () => {
   it("reads a re-run of a run the store already holds", async () => {
     const db = testDb();
