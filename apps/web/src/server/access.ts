@@ -1,4 +1,5 @@
 import { and, eq, inArray } from "drizzle-orm";
+import type { StoredRowError } from "@hackcove/flakeslash-engine";
 import { githubHeaders, isRecord } from "#/auth/github.ts";
 import { nextLink } from "#/github/app.ts";
 import { type Viewer, signedIn } from "#/auth/viewer.ts";
@@ -10,11 +11,19 @@ import {
   readOrgHealth,
   readScanBatch,
 } from "#/db/catalogue.ts";
-import { compareFromRow, failureFromRow, issueFromRow, jobFromRow } from "#/db/rows.ts";
+import {
+  compareFromRow,
+  failureFromRow,
+  issueFromRow,
+  jobFromRow,
+  mapSkipping,
+  skippedLine,
+} from "#/db/rows.ts";
 import { organisations } from "#/db/schema.ts";
 import { real } from "#/db/synthetic.ts";
 import { endSessionById } from "#/db/users.ts";
 import type { OrgHealth } from "#/lib/scan-health.ts";
+import { log as workerLog } from "#/server/log.ts";
 import { NO_ACTIONS_READ, parseBatch, SCAN_BATCH_KEY, type ScanBatch } from "#/scan/health.ts";
 import type { RankRows } from "./rank.ts";
 
@@ -240,9 +249,14 @@ export async function orgsFor(viewer: Viewer): Promise<Org[]> {
 /**
  * One organisation's catalogue as the person may see it, as engine types: the failures, jobs and
  * compares of the repos they can view (a compare carries a private repo's file list), and the issues
- * with at least one of those failures. GitHub is asked only for the permissions.
+ * with at least one of those failures. GitHub is asked only for the permissions. An issue or job row
+ * whose JSON column is malformed is left out and logged, so one bad row does not hide the rest.
  */
-export async function catalogueFor(viewer: Viewer, orgId: number): Promise<RankRows> {
+export async function catalogueFor(
+  viewer: Viewer,
+  orgId: number,
+  log: (line: string) => void = workerLog,
+): Promise<RankRows> {
   const [issueRows, failureRows, jobRows, compareRows] = await Promise.all([
     readIssues(viewer.db, orgId),
     readFailures(viewer.db, orgId),
@@ -253,10 +267,22 @@ export async function catalogueFor(viewer: Viewer, orgId: number): Promise<RankR
   const viewable = new Set(await access(viewer, orgId, [...repos], "view"));
   const failures = failureRows.filter((row) => viewable.has(row.repo)).map(failureFromRow);
   const evidenced = new Set(failures.map((failure) => failure.issueId));
+  const skipped: StoredRowError[] = [];
+  const issues = mapSkipping(
+    issueRows.filter((row) => evidenced.has(row.id)),
+    issueFromRow,
+    skipped,
+  );
+  const jobs = mapSkipping(
+    jobRows.filter((row) => viewable.has(row.repo)),
+    jobFromRow,
+    skipped,
+  );
+  if (skipped.length > 0) log(skippedLine(`organisation ${orgId}'s catalogue`, skipped));
   return {
-    issues: issueRows.filter((row) => evidenced.has(row.id)).map(issueFromRow),
+    issues,
     failures,
-    jobs: jobRows.filter((row) => viewable.has(row.repo)).map(jobFromRow),
+    jobs,
     compares: compareRows
       .filter((row) => viewable.has(row.repo))
       .map((row) => ({

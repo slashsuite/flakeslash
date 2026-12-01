@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { d1Store, type BatchDb } from "#/db/d1-store.ts";
 import type { Db } from "#/db/db.ts";
 import { attempts, dailyTotals, flakeRecords, jobs } from "#/db/schema.ts";
-import { ACME, GLOBEX, OTHER, REPO, kept, withOrgs } from "#/db/test-store.ts";
+import { ACME, GLOBEX, OTHER, REPO, failure, kept, withOrgs } from "#/db/test-store.ts";
 import { expireOrg } from "./expire.ts";
 import {
   C1,
@@ -179,5 +179,75 @@ describe("the expiry of one organisation", () => {
     expect(await q.select().from(flakeRecords)).toEqual([record]);
     expect(await totalsOf("2026-08-20")).toEqual([{ flakes: 1, jobs: 1 }]);
     expect(await q.select().from(jobs)).toEqual([]);
+  });
+});
+
+/** Sets job `jobId`'s steps, as a writer the engine does not know might. */
+async function setSteps(jobId: number, steps: string) {
+  const q: Db = db;
+  await q.update(jobs).set({ steps }).where(eq(jobs.jobId, jobId));
+}
+
+/** A run as old as run 10 in `repo`: job `runId + 1`'s steps are not a list; the next job fails. */
+async function seedBadRun(repo: string, runId = 20) {
+  await seedRun(db, ACME, {
+    repo,
+    runId,
+    createdAt: OLD,
+    jobs: [{ jobId: runId + 1 }, { jobId: runId + 2, conclusion: "failure" }],
+  });
+  await setSteps(runId + 1, "{}");
+}
+
+describe("the expiry of one organisation: a malformed job", () => {
+  it("keeps the repo with the malformed job whole, logs it once, and expires the other repos", async () => {
+    await seedOld(db);
+    await seedBadRun(OTHER);
+    await d1Store(db, ACME).writeFailures([{ ...failure(22, "key:a"), repo: OTHER }]);
+
+    await expireOrg(db, ACME, NOW, log);
+
+    const after = await tables(db);
+    expect(after.jobs).toMatchObject([{ jobId: 21 }, { jobId: 22 }]);
+    expect(after.attempts).toMatchObject([{ repo: OTHER, runId: 20 }]);
+    expect(after.failures).toMatchObject([{ repo: OTHER, jobId: 22 }]);
+    expect(after.flakeRecords).toEqual([OLD_TEST_RECORD]);
+    expect(after.dailyTotals).toEqual(OLD_TOTALS);
+    expect(lines).toEqual([
+      `the expiry of organisation ${ACME} skipped 1 malformed stored rows: jobs (repo ${OTHER}, run 20 attempt 1, job 21) steps; their repos are kept`,
+      `expired organisation ${ACME}'s runs before 2026-08-17: 1 flake records, 1 days totalled`,
+    ]);
+  });
+
+  it("loses no flake or total when the malformed job is the passing half of a flake", async () => {
+    await seedOld(db);
+    await setSteps(3, "{}");
+    const before = await tables(db);
+
+    await expireOrg(db, ACME, NOW, log);
+    expect(await tables(db)).toEqual(before);
+
+    // Once the row is repaired, the run expires with its flake and its whole day counted.
+    await setSteps(3, "[]");
+    await expireOrg(db, ACME, NOW, log);
+
+    const after = await tables(db);
+    expect(after.jobs).toEqual([]);
+    expect(after.flakeRecords).toEqual([OLD_TEST_RECORD]);
+    expect(after.dailyTotals).toEqual(OLD_TOTALS);
+  });
+
+  it("deletes nothing when more repos have malformed jobs than it can hold back", async () => {
+    await seedOld(db);
+    await Array.from({ length: 51 }, (_, n) => n).reduce(async (prior, n) => {
+      await prior;
+      await seedBadRun(`acme/r${n}`, 100 + 3 * n);
+    }, Promise.resolve());
+    const before = await tables(db);
+
+    await expect(expireOrg(db, ACME, NOW, log)).rejects.toThrow(
+      "51 repos have malformed jobs, more than 50 to hold back",
+    );
+    expect(await tables(db)).toEqual(before);
   });
 });

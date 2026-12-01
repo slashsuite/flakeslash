@@ -1,6 +1,8 @@
 import type { Store } from "@hackcove/flakeslash-engine";
 import { beforeEach, describe, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
 import { d1Store, type BatchDb } from "./d1-store.ts";
+import { issues } from "./schema.ts";
 import { testDb } from "./test-db.ts";
 import { ACME, OTHER, REPO, failure, issue, withOrgs } from "./test-store.ts";
 
@@ -39,6 +41,19 @@ describe("the D1 store: issues and failures", () => {
     await store.writeIssue({ ...issue("key:abc"), explanation, edited: true });
 
     expect(await store.readIssues()).toEqual([{ ...issue("key:abc"), explanation, edited: true }]);
+  });
+
+  it("refuses to read the issues when one has a malformed explanation, naming it and the column", async () => {
+    await store.writeIssue(issue("key:a"));
+    await store.writeIssue(issue("key:b"));
+    await db
+      .update(issues)
+      .set({ explanation: '{"kind":"timeout"}' })
+      .where(eq(issues.id, "key:b"));
+
+    await expect(store.readIssues()).rejects.toThrow(
+      "the store holds a malformed explanation (issue key:b)",
+    );
   });
 
   it("merges issues in one step: failures and model calls move, the merged issue goes", async () => {

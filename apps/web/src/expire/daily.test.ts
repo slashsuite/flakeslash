@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
+import type { Db } from "#/db/db.ts";
 import type { BatchDb } from "#/db/d1-store.ts";
 import * as schema from "#/db/schema.ts";
 import { d1Db } from "#/db/test-d1.ts";
@@ -60,6 +62,32 @@ describe("the daily expiry", () => {
     expect(lines).toEqual([
       `expired organisation ${GLOBEX}'s runs before 2026-08-17: 0 flake records, 1 days totalled`,
       `expired organisation ${ACME}'s runs before 2026-08-17: 0 flake records, 1 days totalled`,
+    ]);
+  });
+
+  it("expires every organisation when the first has a malformed job, keeping only that job's repo", async () => {
+    const db = await withOrgs();
+    await seedRuns(db, ACME, [
+      { runId: 10, createdAt: "2026-08-10T10:00:00Z", jobs: [{ jobId: 1 }] },
+      { repo: OTHER, runId: 11, createdAt: OLD, jobs: [{ jobId: 2 }] },
+    ]);
+    await seedRun(db, GLOBEX, { runId: 10, createdAt: OLD, jobs: [{ jobId: 1 }] });
+    const q: Db = db;
+    await q
+      .update(schema.jobs)
+      .set({ annotations: "[1]" })
+      .where(and(eq(schema.jobs.orgId, ACME), eq(schema.jobs.jobId, 1)));
+    const lines: string[] = [];
+
+    await expireAll(env(), { db, now: NOW, log: (line) => lines.push(line) });
+
+    const after = await tables(db);
+    expect(after.jobs).toMatchObject([{ orgId: ACME, runId: 10 }]);
+    expect(after.attempts).toMatchObject([{ orgId: ACME, runId: 10 }]);
+    expect(lines).toEqual([
+      `the expiry of organisation ${ACME} skipped 1 malformed stored rows: jobs (repo slashsuite/pixelslash, run 10 attempt 1, job 1) annotations; their repos are kept`,
+      `expired organisation ${ACME}'s runs before 2026-08-17: 0 flake records, 1 days totalled`,
+      `expired organisation ${GLOBEX}'s runs before 2026-08-17: 0 flake records, 1 days totalled`,
     ]);
   });
 

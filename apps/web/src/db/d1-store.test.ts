@@ -1,6 +1,8 @@
 import type { Store } from "@hackcove/flakeslash-engine";
 import { beforeEach, describe, expect, it } from "vitest";
+import { jobRow } from "#/test/catalogue-rows.ts";
 import { d1Store, type BatchDb } from "./d1-store.ts";
+import { jobs } from "./schema.ts";
 import { ACME, OTHER, REPO, job, kept, withOrgs } from "./test-store.ts";
 
 let db: BatchDb;
@@ -45,6 +47,19 @@ describe("the D1 store: jobs", () => {
     await store.writeJobs([written]);
 
     expect(await store.readJobs(REPO)).toEqual([written]);
+  });
+
+  it("refuses to read a repo with a malformed job, naming the row and the column", async () => {
+    await store.writeJobs([job()]);
+    await db.insert(jobs).values({
+      ...jobRow(ACME, REPO, 34),
+      runId: 12,
+      annotations: '[{"title":"Lost communication"}]',
+    });
+
+    await expect(store.readJobs(REPO)).rejects.toThrow(
+      `the store holds malformed job annotations (repo ${REPO}, run 12 attempt 1, job 34)`,
+    );
   });
 
   it("holds an attempt written with its jobs finished", async () => {

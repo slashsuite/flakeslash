@@ -4,13 +4,13 @@
  * for each proven flake with evidence in an expiring run, and the daily totals of each expiring day.
  * Every step is idempotent, so a run stopped partway (by D1's statement cap) is finished by the next.
  */
-import { findJobFlakes, followOnJobs } from "@hackcove/flakeslash-engine";
-import { and, eq, isNotNull, lt, not, notExists, or, sql, type SQL } from "drizzle-orm";
+import { findJobFlakes, followOnJobs, type StoredRowError } from "@hackcove/flakeslash-engine";
+import { and, eq, inArray, isNotNull, lt, not, notExists, or, sql, type SQL } from "drizzle-orm";
 import { alias, type SQLiteColumn } from "drizzle-orm/sqlite-core";
 import type { BatchDb } from "#/db/d1-store.ts";
 import { chunks, runBatch, type Statement } from "#/db/d1-store-shared.ts";
 import type { Db } from "#/db/db.ts";
-import { failureFromRow, jobFromRow } from "#/db/rows.ts";
+import { failureFromRow, jobFromRow, mapSkipping, skippedLine } from "#/db/rows.ts";
 import {
   attempts,
   compares,
@@ -86,8 +86,24 @@ export function orphanRuns(
     .as("orphan_runs");
 }
 
-/** The organisation's real jobs, failures and run times, an orphan run's from `orphanRuns`. */
-async function readHeld(q: Db, orgId: number): Promise<Held> {
+/**
+ * The most repos one expiry holds back: each binds one value in the delete statements, which bind a
+ * few more of their own, under D1's 100. More than this fails the organisation's expiry (and deletes
+ * nothing), as any other failure does.
+ */
+const HELD_BACK_MAX = 50;
+
+/**
+ * The organisation's real jobs, failures and run times, an orphan run's from `orphanRuns`. A repo with a
+ * job whose JSON column is malformed is held back whole: logged, left out of `Held` and of the deletes.
+ * A flake's evidence and a day's totals span runs of one repo, so holding back less would compute
+ * them from part of what they need and then delete the rest.
+ */
+async function readHeld(
+  q: Db,
+  orgId: number,
+  log: (line: string) => void,
+): Promise<{ held: Held; heldBack: string[] }> {
   const orphans = orphanRuns(q, (j) => and(eq(j.orgId, orgId), real(j.isSmoke)));
   const [jobRows, failureRows, attemptRows, orphanRows] = await Promise.all([
     q
@@ -116,13 +132,30 @@ async function readHeld(q: Db, orgId: number): Promise<Held> {
       })
       .from(orphans),
   ]);
-  const runs = [...attemptRows, ...orphanRows];
+  const skipped: StoredRowError[] = [];
+  const read = mapSkipping(jobRows, (row) => ({ row, job: jobFromRow(row) }), skipped);
+  const readRows = new Set(read.map(({ row }) => row));
+  const heldBack = new Set(jobRows.filter((row) => !readRows.has(row)).map((row) => row.repo));
+  if (skipped.length > 0) {
+    log(`${skippedLine(`the expiry of organisation ${orgId}`, skipped)}; their repos are kept`);
+  }
+  if (heldBack.size > HELD_BACK_MAX) {
+    throw new Error(
+      `${heldBack.size} repos have malformed jobs, more than ${HELD_BACK_MAX} to hold back`,
+    );
+  }
+  const kept = <T extends { repo: string }>(rows: T[]) =>
+    rows.filter((row) => !heldBack.has(row.repo));
+  const runs = kept([...attemptRows, ...orphanRows]);
   return {
-    orgId,
-    jobs: jobRows.map(jobFromRow),
-    failures: failureRows.map(failureFromRow),
-    runs,
-    createdAt: new Map(runs.map((a) => [runKey(a.repo, a.runId, a.runAttempt), a.createdAt])),
+    held: {
+      orgId,
+      jobs: kept(read.map(({ job }) => job)),
+      failures: kept(failureRows.map(failureFromRow)),
+      runs,
+      createdAt: new Map(runs.map((a) => [runKey(a.repo, a.runId, a.runAttempt), a.createdAt])),
+    },
+    heldBack: [...heldBack],
   };
 }
 
@@ -198,9 +231,9 @@ const onAJob = (commit: SQLiteColumn) =>
  * Step 4, in one batch so it is all or nothing: the expiring runs' failures, excerpts and model calls,
  * then their jobs, then their attempts, smoke rows too; then each compare neither of whose commits is
  * on a remaining job of its repo. The expiring runs are the attempts created before the cutoff and the
- * orphan runs (`orphanRuns`) dated before it.
+ * orphan runs (`orphanRuns`) dated before it, less the repos `readHeld` held back.
  */
-function deletes(q: Db, orgId: number, cutoff: string): Statement[] {
+function deletes(q: Db, orgId: number, cutoff: string, heldBack: string[]): Statement[] {
   const runs = q
     .select({ repo: attempts.repo, runId: attempts.runId, runAttempt: attempts.runAttempt })
     .from(attempts)
@@ -210,7 +243,9 @@ function deletes(q: Db, orgId: number, cutoff: string): Statement[] {
     .select({ repo: orphans.repo, runId: orphans.runId, runAttempt: orphans.runAttempt })
     .from(orphans);
   const runColumns = [jobs.repo, jobs.runId, jobs.runAttempt];
-  const expiring = or(inSet(runColumns, runs), inSet(runColumns, orphanKeys));
+  const kept = (repo: SQLiteColumn) =>
+    heldBack.length === 0 ? undefined : not(inArray(repo, heldBack));
+  const expiring = and(or(inSet(runColumns, runs), inSet(runColumns, orphanKeys)), kept(jobs.repo));
   const expiredJobs = q
     .select({ repo: jobs.repo, jobId: jobs.jobId })
     .from(jobs)
@@ -224,7 +259,9 @@ function deletes(q: Db, orgId: number, cutoff: string): Statement[] {
     ofJobs(excerpts),
     ofJobs(modelCalls),
     q.delete(jobs).where(and(eq(jobs.orgId, orgId), expiring)),
-    q.delete(attempts).where(and(eq(attempts.orgId, orgId), lt(attempts.createdAt, cutoff))),
+    q
+      .delete(attempts)
+      .where(and(eq(attempts.orgId, orgId), lt(attempts.createdAt, cutoff), kept(attempts.repo))),
     q
       .delete(compares)
       .where(
@@ -241,7 +278,7 @@ export async function expireOrg(
   log: (line: string) => void,
 ): Promise<void> {
   const cutoff = cutoffOf(now);
-  const held = await readHeld(db, orgId);
+  const { held, heldBack } = await readHeld(db, orgId, log);
   const expiring = expiringRuns(held, cutoff);
   let written = 0;
   let days = 0;
@@ -251,7 +288,7 @@ export async function expireOrg(
     days = await writeTotals(db, held, expiring, kept.records);
   }
   // Smoke rows go too, so this runs with no real run expiring.
-  await runBatch(db, deletes(db, orgId, cutoff));
+  await runBatch(db, deletes(db, orgId, cutoff, heldBack));
   log(
     `expired organisation ${orgId}'s runs before ${cutoff}: ${written} flake records, ${days} days totalled`,
   );
