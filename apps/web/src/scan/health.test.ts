@@ -133,6 +133,45 @@ describe("scan health: an installation the batch skipped", () => {
     expect(result.scanned.map((turn) => turn.name)).toEqual(["beta/app"]);
     expect(await orgRow(db, ACME)).toEqual({ installError: "no-token", at: at(1).toISOString() });
   });
+
+  it("stores nothing for the installations left when the batch's budget runs out", async () => {
+    const db = testDb();
+    const routes = routesWith({});
+    const covered = { 7: ["Acme/One"], ...beta };
+    await batch(db, stubGitHub(routes, covered).fetch).done;
+
+    // The listing, Acme's token and Acme's repos: Beta's token meets the spent budget's 403.
+    const run = batch(db, stubGitHub(routes, covered).fetch, { now: at(1), budget: 3 });
+    await run.done;
+    expect(run.lines).toContain(
+      "skipped installation 8 (Beta): GitHub POST /app/installations/8/access_tokens: 403 " +
+        '{"message":"API rate limit exceeded (the batch\'s budget)"}',
+    );
+    expect(await orgRow(db, ACME)).toEqual({ installError: null, at: null });
+    expect(await orgRow(db, BETA)).toEqual({ installError: null, at: null });
+  });
+
+  it.each([
+    [
+      "a rate limit",
+      () =>
+        json(
+          { message: "API rate limit exceeded" },
+          { status: 403, headers: { "x-ratelimit-remaining": "0" } },
+        ),
+    ],
+    ["an outage", () => json({ message: "Service Unavailable" }, { status: 503 })],
+  ])("stores nothing when the token meets %s", async (_, reply) => {
+    const db = testDb();
+    const routes = routesWith({});
+    await batch(db, stubGitHub(routes, { 7: ["Acme/One"], ...beta }).fetch).done;
+
+    routes[tokenPath(8)] = reply;
+    const result = await batch(db, stubGitHub(routes, { 7: ["Acme/One"] }).fetch, { now: at(1) })
+      .done;
+    expect(result.scanned.map((turn) => turn.name)).toEqual([ONE]);
+    expect(await orgRow(db, BETA)).toEqual({ installError: null, at: null });
+  });
 });
 
 describe("scan health: the batch's state", () => {
