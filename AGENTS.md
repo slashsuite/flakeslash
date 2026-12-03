@@ -47,7 +47,8 @@ bun run test:e2e                  # moon run :test-e2e  (Playwright, web)
 
 `bun run audit` ignores one advisory, GHSA-67mh-4wv8-2f99 (esbuild 0.18.20 via drizzle-kit 0.31 >
 @esbuild-kit/core-utils): it affects only esbuild's dev `serve`, which that path never starts. It goes when
-drizzle-kit 1.0 is stable.
+drizzle-kit 1.0 is stable. The root `overrides` lifts `ws` to ^8.23.0 for GHSA-37g9-w4hg-h9qr: miniflare and
+`@cloudflare/vite-plugin` pin an older `ws` exactly. It goes when both ship 8.23 or later.
 
 One project: `bunx moon run engine:test`, `bunx moon run cli:lint`. A task id cannot hold a colon, so
 the e2e task is `test-e2e` (`bunx moon run web:test-e2e`); the root script keeps the name `test:e2e`.
