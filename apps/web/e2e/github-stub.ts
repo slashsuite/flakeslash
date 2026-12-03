@@ -6,6 +6,7 @@
  * fixed test value that the e2e build (`vite.config.ts`) is configured with; none is real.
  */
 import { type IncomingMessage, type ServerResponse, createServer } from "node:http";
+import { HOST } from "./ports.ts";
 
 const STUB_USER = { id: 4242, login: "e2e-octocat", name: "E2E Octocat", avatar_url: null };
 
@@ -95,8 +96,8 @@ const port = Number(process.env["FLAKESLASH_E2E_STUB_PORT"]);
 if (!port) throw new Error("FLAKESLASH_E2E_STUB_PORT must be set");
 
 createServer((req, res) => {
-  const url = new URL(req.url ?? "/", "http://localhost");
+  const url = new URL(req.url ?? "/", `http://${HOST}`);
   const route = routeOf(url.pathname);
   if (route) void route(req, res, url);
   else res.writeHead(404).end();
-}).listen(port);
+}).listen(port, HOST);

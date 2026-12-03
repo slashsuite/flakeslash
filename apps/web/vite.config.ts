@@ -3,6 +3,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import viteReact from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
+import { HOST } from "./e2e/ports.ts";
 import { buildCommit } from "./src/build-commit.ts";
 
 // The Playwright run keeps its local D1 apart, so it never touches dev data.
@@ -16,7 +17,7 @@ const e2e = process.env["FLAKESLASH_E2E"] === "1";
 function pointAtStub(config: { vars?: Record<string, unknown> }) {
   const port = process.env["FLAKESLASH_E2E_STUB_PORT"];
   if (!port) return {};
-  const base = `http://localhost:${port}`;
+  const base = `http://${HOST}:${port}`;
   return {
     vars: {
       ...config.vars,

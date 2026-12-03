@@ -6,7 +6,9 @@
       "project": ["scripts/**/*.ts"]
     },
     "packages/*": {},
-    "apps/*": {}
+    "apps/*": {
+      "entry": ["e2e/*.setup.ts"]
+    }
   },
   "ignoreDependencies": ["oxlint", "oxlint-tsgolint"]
 }
