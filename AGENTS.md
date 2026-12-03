@@ -47,7 +47,8 @@ bun run test:e2e                  # moon run :test-e2e  (Playwright, web)
 
 `bun run audit` ignores one advisory, GHSA-67mh-4wv8-2f99 (esbuild 0.18.20 via drizzle-kit 0.31 >
 @esbuild-kit/core-utils): it affects only esbuild's dev `serve`, which that path never starts. It goes when
-drizzle-kit 1.0 is stable.
+drizzle-kit 1.0 is stable. The root `overrides` lifts `ws` to ^8.23.0 for GHSA-37g9-w4hg-h9qr: miniflare and
+`@cloudflare/vite-plugin` pin an older `ws` exactly. It goes when both ship 8.23 or later.
 
 One project: `bunx moon run engine:test`, `bunx moon run cli:lint`. A task id cannot hold a colon, so
 the e2e task is `test-e2e` (`bunx moon run web:test-e2e`); the root script keeps the name `test:e2e`.
@@ -80,6 +81,16 @@ the worktree root; they need no Cloudflare credentials):
 ```
 
 First time on a machine: `(cd apps/web && bunx playwright install chromium-headless-shell)`; run it inside a workspace so it takes the repo's Playwright version.
+
+## Visual check
+
+The e2e shoots the signed-out home page on the desktop and the phone project with PixelSlash
+(`snapshot(page, "home")` in `apps/web/e2e/home.spec.ts`), into `apps/web/pixelslash-snapshots/`
+(gitignored, and the `web:test-e2e` task's output, so a cache hit restores it). CI's `PixelSlash
+upload` step sends the shots to the PixelSlash server named in the `PIXELSLASH_SERVER` and
+`PIXELSLASH_TOKEN` repository secrets: a pull request's against its base, a push to main's as the
+baseline. Without those secrets (a fork's pull request, or before they are set) the step prints a
+skip notice and passes.
 
 **Generated files are not formatted.** `oxfmt` rewrites what it is given, so anything a tool writes
 is excluded in `.oxfmtrc.json`'s `ignorePatterns`: the route tree, `worker-configuration.d.ts` and

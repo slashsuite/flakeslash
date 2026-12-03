@@ -136,13 +136,19 @@ interface Outcome {
   err: string;
 }
 
-/** Sets up a temp dir for the store, and a `scan` that runs the CLI with it. */
+/**
+ * Sets up a temp dir for the store, and a `scan` that runs the CLI with it. The fixture's runs start on
+ * 2026-11-03, so the clock is fixed inside the 30-day window the ranking reads.
+ */
 export function useScan() {
   let dir = "";
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), "flakeslash-scan-"));
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-12T00:00:00Z"));
   });
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
     rmSync(dir, { recursive: true, force: true });
   });

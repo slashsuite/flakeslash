@@ -74,7 +74,7 @@ jobs:
           fi
           # The apps and packages (what they import), plus what decides how they install and run.
           if git diff --name-only "origin/$BASE_REF...HEAD" \
-            | grep -qE '^(apps/|packages/|\.moon/|package\.json$|bun\.lock$|bunfig\.toml$|\.node-version$|\.github/workflows/ci\.yml$)'; then
+            | grep -qE '^(apps/|packages/|\.moon/|package\.json$|bun\.lock$|bunfig\.toml$|\.node-version$|\.tool-versions$|\.github/workflows/ci\.yml$)'; then
             echo "apps=true" >> "$GITHUB_OUTPUT"
           else
             echo "apps=false" >> "$GITHUB_OUTPUT"
@@ -108,6 +108,44 @@ jobs:
         run: bunx playwright install --with-deps chromium-headless-shell
       - run: bunx moon run web:test-e2e
         env: *moon-remote-token
+      - name: Keep the Playwright report and traces of a failed run
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report
+          path: |
+            apps/web/playwright-report/
+            apps/web/test-results/
+          retention-days: 7
+      # The visual check: the e2e's PixelSlash shots go to the product's PixelSlash server, a PR's
+      # against its base and main's as the baseline. Without the secrets it skips and passes.
+      - name: PixelSlash upload
+        working-directory: apps/web
+        if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        env:
+          PIXELSLASH_SERVER: ${{ secrets.PIXELSLASH_SERVER }}
+          PIXELSLASH_TOKEN: ${{ secrets.PIXELSLASH_TOKEN }}
+          EVENT: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_REF: ${{ github.head_ref }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [ -z "$PIXELSLASH_TOKEN" ] || [ -z "$PIXELSLASH_SERVER" ]; then
+            echo "::notice::The visual check needs the PIXELSLASH_SERVER and PIXELSLASH_TOKEN repository secrets; skipped."
+            exit 0
+          fi
+          token_file="$RUNNER_TEMP/pixelslash-token"
+          (umask 077 && printf '%s' "$PIXELSLASH_TOKEN" > "$token_file")
+          if [ "$EVENT" = "pull_request" ]; then
+            set -- --branch "$HEAD_REF" --pr "$PR" --base "$BASE_REF"
+          else
+            set -- --branch main
+          fi
+          if [ -f pixelslash-snapshots/manifest.json ]; then
+            bunx pixelslash upload pixelslash-snapshots --server "$PIXELSLASH_SERVER" --token-path "$token_file" "$@"
+          else
+            bunx pixelslash upload --skipped --server "$PIXELSLASH_SERVER" --token-path "$token_file" "$@"
+          fi
       # --force: web:test-e2e left a dist built with the e2e env, and a cache hit here would not
       # rebuild it, so the dry run below would check the e2e bundle. --force skips the cache read and
       # still uploads on main.

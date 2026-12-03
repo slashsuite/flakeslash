@@ -111,11 +111,13 @@ for the notices below.
 
 ## Checking it
 
-After each production deploy, check the live commit from the repo checkout you deployed:
+After each production deploy, check the live commit from `apps/web` in the repo checkout you deployed:
 
 ```bash
-SMOKE_BASE_URL=https://<host> SMOKE_EXPECT_COMMIT=$(git rev-parse HEAD) bun run playwright test --project smoke
+SMOKE_BASE_URL=https://<host> SMOKE_EXPECT_COMMIT=$(git rev-parse HEAD) bun run test:smoke
 ```
+
+Without `SMOKE_BASE_URL` there is no `smoke` project, so the script fails at once instead of testing a local build.
 
 The home page's hidden `build-commit` meta has to name that commit. The smoke retries for two minutes while
 the edge catches up. A failure names the commit the page carries. Use the deployed sha if it differs from HEAD.

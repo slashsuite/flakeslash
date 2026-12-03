@@ -1,6 +1,6 @@
 import { appShellRootClassFor } from "@hackcove/ui-react";
 import { HeadContent, Scripts, createRootRoute } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
 import appCss from "../styles.css?url";
 
 export const Route = createRootRoute({
@@ -19,6 +19,10 @@ export const Route = createRootRoute({
 });
 
 function RootDocument({ children }: { children: ReactNode }) {
+  // Set once React has hydrated the page: the browser tests wait on it (e2e/ready.ts). No user sees it.
+  useEffect(() => {
+    document.documentElement.dataset["hydrated"] = "true";
+  }, []);
   return (
     <html lang="en" className={appShellRootClassFor("dark")}>
       <head>
