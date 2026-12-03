@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   REPO,
   fakeGitHub,
@@ -225,15 +225,6 @@ describe("flakeslash scan: failures grouped into issues", () => {
 
 describe("flakeslash scan --json: the catalogue", () => {
   const scan = useScan();
-
-  // The fixture's jobs start on 2026-11-03 and take a minute each: the clock is fixed inside the window.
-  beforeEach(() => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(new Date("2026-11-12T00:00:00Z"));
-  });
-  afterEach(() => {
-    vi.useRealTimers();
-  });
 
   it("lists the flake candidates in rank order, each with its rate, commits, PRs, status and suspect flag", async () => {
     const upload = text(playwrightLog(["uploads a file", "Error: expected 1 to be 2"]));
