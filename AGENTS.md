@@ -81,6 +81,16 @@ the worktree root; they need no Cloudflare credentials):
 
 First time on a machine: `(cd apps/web && bunx playwright install chromium-headless-shell)`; run it inside a workspace so it takes the repo's Playwright version.
 
+## Visual check
+
+The e2e shoots the signed-out home page on the desktop and the phone project with PixelSlash
+(`snapshot(page, "home")` in `apps/web/e2e/home.spec.ts`), into `apps/web/pixelslash-snapshots/`
+(gitignored, and the `web:test-e2e` task's output, so a cache hit restores it). CI's `PixelSlash
+upload` step sends the shots to the PixelSlash server named in the `PIXELSLASH_SERVER` and
+`PIXELSLASH_TOKEN` repository secrets: a pull request's against its base, a push to main's as the
+baseline. Without those secrets (a fork's pull request, or before they are set) the step prints a
+skip notice and passes.
+
 **Generated files are not formatted.** `oxfmt` rewrites what it is given, so anything a tool writes
 is excluded in `.oxfmtrc.json`'s `ignorePatterns`: the route tree, `worker-configuration.d.ts` and
 the drizzle migrations. Add a pattern when a new generator appears. `**/*.md` is ignored too.

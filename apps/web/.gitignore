@@ -3,4 +3,5 @@ dist/
 .tanstack/
 test-results/
 playwright-report/
+pixelslash-snapshots/
 .dev.vars
