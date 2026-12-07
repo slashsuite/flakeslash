@@ -18,6 +18,7 @@ const ranked: RankedIssue = {
   commits: 2,
   secondsLost: 90,
   prs: [{ repo: "acme/app", number: 7 }],
+  repos: ["acme/app"],
   rate: 0.5,
   flakyCommits: 1,
   ranCommits: 2,

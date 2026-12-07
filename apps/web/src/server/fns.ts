@@ -1,6 +1,7 @@
+import type { RankedIssue } from "@hackcove/flakeslash-engine";
 import { createServerFn } from "@tanstack/react-start";
 import { catalogueFor, healthFor, orgsFor, scanBatchFor } from "./access.ts";
-import { rankCatalogue, type RankedEntry } from "./rank.ts";
+import { rankCatalogue } from "./rank.ts";
 import { viewer } from "./session.ts";
 
 /** What a page may know of the signed-in person: their login, never their tokens. */
@@ -12,7 +13,7 @@ export const getSignedIn = createServerFn({ method: "GET" }).handler(async () =>
 /** Seconds as minutes to one decimal, as the CLI's report shows them. */
 const minutesOf = (seconds: number) => Math.round((seconds / 60) * 10) / 10;
 
-function entryOf(entry: RankedEntry) {
+function entryOf(entry: RankedIssue) {
   return {
     rank: entry.rank,
     id: entry.issue.id,

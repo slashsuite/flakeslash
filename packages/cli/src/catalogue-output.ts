@@ -61,6 +61,7 @@ export function catalogueJson(ranked: readonly RankedIssue[]) {
     ranCommits: entry.ranCommits,
     minutesLost: minutesOf(entry.secondsLost),
     prs: entry.prs,
+    repos: entry.repos,
     suspect: entry.suspect,
   }));
 }

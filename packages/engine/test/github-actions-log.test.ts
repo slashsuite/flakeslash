@@ -127,6 +127,59 @@ describe("readJobLog: the token", () => {
   });
 });
 
+describe("readJobLog: a repo that was renamed or moved", () => {
+  const MOVED_PATH = "/repositories/99/actions/jobs/4242/logs";
+  const MOVED = `${API}${MOVED_PATH}`;
+  const moved = (reply: Reply): Record<string, Reply> => ({
+    [logPath(4242)]: redirect(MOVED, 301),
+    [MOVED_PATH]: reply,
+  });
+  const authorization = `Bearer ${TOKEN}`;
+
+  it("follows the API's redirect with the token, then the blob's with no header at all", async () => {
+    const gh = fakeGitHub({ ...moved(redirect(BLOB)), [BLOB]: text("moved log") });
+    const result = await readJobLog({ job: record(), fetch: gh.fetch, token: TOKEN });
+    expect(result).toEqual({ status: "ok", text: "moved log" });
+    expect(gh.calls).toEqual([logUrl(4242), MOVED, BLOB]);
+    expect(gh.headers[0]).toMatchObject({ authorization });
+    expect(gh.headers[1]).toEqual(gh.headers[0]);
+    expect(gh.headers[2]).toEqual({});
+    expect(gh.redirects).toEqual(["manual", "manual", undefined]);
+  });
+
+  it("sends no token to a host whose name only starts with the API's", async () => {
+    const lookalike = "https://api.github.com.example.org/log";
+    // Keyed as the fake sees it: the URL with the API's base removed.
+    const gh = fakeGitHub({
+      ...logRoutes(4242, redirect(lookalike)),
+      [lookalike.replace(API, "")]: text("log"),
+    });
+    await readJobLog({ job: record(), fetch: gh.fetch, token: TOKEN });
+    expect(gh.calls).toEqual([logUrl(4242), lookalike]);
+    expect(gh.headers[1]).toEqual({});
+  });
+
+  it("is try-later for a redirect loop, after three hops", async () => {
+    const gh = fakeGitHub(moved(redirect(MOVED, 301)));
+    const result = await readJobLog({ job: record(), fetch: gh.fetch, token: TOKEN });
+    expect(result).toEqual({ status: "try-later" });
+    expect(gh.calls).toEqual([logUrl(4242), MOVED, MOVED, MOVED]);
+  });
+
+  it("throws on a 401 from the second API request", async () => {
+    const gh = fakeGitHub(moved(text("bad credentials", 401)));
+    const read = readJobLog({ job: record(), fetch: gh.fetch, token: TOKEN });
+    await expect(read).rejects.toMatchObject({ name: "GitHubApiError", httpStatus: 401 });
+  });
+
+  it("is gone for a 404 from the second API request, which carried the token", async () => {
+    const gh = fakeGitHub(moved(text("Not Found", 404)));
+    const result = await readJobLog({ job: record(), fetch: gh.fetch, token: TOKEN });
+    expect(result).toEqual({ status: "gone" });
+    expect(gh.headers[1]).toMatchObject({ authorization });
+  });
+});
+
 describe("readJobLog: a log that is gone", () => {
   it.each([404, 410])("is gone for a %i from the API, and does not throw", async (status) => {
     const gh = fakeGitHub(logRoutes(4242, text("Not Found", status)));

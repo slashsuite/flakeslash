@@ -19,6 +19,8 @@ export interface RankedIssue {
   secondsLost: number;
   /** Distinct PRs of those failed jobs (a null `prNumber` is skipped), by repo then number. */
   prs: { repo: string; number: number }[];
+  /** The distinct repos of those failed jobs, lowercase and sorted. */
+  repos: string[];
   /** Flaky commits over commits that ran, for the jobs the issue's failures sit in; null at 0. */
   rate: number | null;
   flakyCommits: number;
@@ -215,6 +217,7 @@ function rankOne(
     commits: new Set(jobs.map((record) => commitKey(record.repo, record.commit))).size,
     secondsLost: jobs.reduce((sum, record) => sum + secondsOf(record), 0),
     prs: prsOf(jobs),
+    repos: [...new Set(jobs.map((record) => record.repo.toLowerCase()))].toSorted(),
     rate: ranCommits.size === 0 ? null : flakyCommits.size / ranCommits.size,
     flakyCommits: flakyCommits.size,
     ranCommits: ranCommits.size,

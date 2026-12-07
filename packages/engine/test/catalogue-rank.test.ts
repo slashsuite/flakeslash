@@ -266,6 +266,7 @@ function rankedOf(
     commits,
     secondsLost,
     prs: [],
+    repos: [],
     rate: evidence.flakyCommits / 10,
     flakyCommits: evidence.flakyCommits,
     ranCommits: 10,
