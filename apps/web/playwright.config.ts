@@ -23,7 +23,8 @@ export default defineConfig({
   reporter: process.env["CI"] ? [["github"], ["html", { open: "never" }]] : "list",
   // One local D1 holds every spec's rows: concurrent writers fail with SQLITE_BUSY.
   workers: 1,
-  use: { baseURL: APP_URL, trace: "retain-on-failure" },
+  // The app is dark only, and the PixelSlash shots take their theme name from this.
+  use: { baseURL: APP_URL, colorScheme: "dark", trace: "retain-on-failure" },
   projects: SMOKE_BASE_URL
     ? [{ name: "smoke", testMatch: /smoke\.spec\.ts/, use: { baseURL: SMOKE_BASE_URL } }]
     : [
