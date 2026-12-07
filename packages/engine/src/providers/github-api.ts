@@ -93,6 +93,21 @@ async function logFrom(res: FetchResponse): Promise<LogResult> {
   }
 }
 
+/** How many redirects from one API URL to another a log read follows. */
+const MAX_API_HOPS = 3;
+
+/** Where a redirect from `from` points; null when it names no https URL. */
+function redirectTarget(res: FetchResponse, from: string): URL | null {
+  const location = res.headers.get("location");
+  if (location === null) return null;
+  try {
+    const target = new URL(location, from);
+    return target.protocol === "https:" ? target : null;
+  } catch {
+    return null;
+  }
+}
+
 /** A wait between attempts. Injected so a test does not sleep. */
 export type Wait = (ms: number) => Promise<void>;
 
@@ -140,34 +155,34 @@ export function createApi(
       return { status: "ok", body: await res.json(), next: nextLink(res.headers.get("link")) };
     },
     /**
-     * The log URL answers 302 to a signed blob URL. The API request carries the token; the blob request
-     * carries no headers at all, so the token never leaves the API host. Nothing returned or thrown holds
-     * the blob URL, because its signature grants access to the log.
+     * The log URL answers 302 to a signed blob URL; for a renamed or moved repo it first answers 301 to
+     * another API URL. Each request to the API's own origin carries the token; the blob request carries no
+     * headers at all, so the token never leaves the API host. Nothing returned or thrown holds the blob
+     * URL, because its signature grants access to the log.
      */
     async getLog(url) {
-      let res: FetchResponse;
-      try {
-        res = await fetchImpl(url, { headers, redirect: "manual" });
-      } catch {
-        return { status: "try-later" };
-      }
-      if (res.status === 401) throw new GitHubApiError(401, url);
-      if (res.status < 300 || res.status >= 400) return logFrom(res);
+      const follow = async (from: string, hopsLeft: number): Promise<LogResult> => {
+        let res: FetchResponse;
+        try {
+          res = await fetchImpl(from, { headers, redirect: "manual" });
+        } catch {
+          return { status: "try-later" };
+        }
+        if (res.status === 401) throw new GitHubApiError(401, url);
+        if (res.status < 300 || res.status >= 400) return logFrom(res);
 
-      const location = res.headers.get("location");
-      if (location === null) return { status: "try-later" };
-      let target: URL;
-      try {
-        target = new URL(location, url);
-      } catch {
-        return { status: "try-later" };
-      }
-      if (target.protocol !== "https:") return { status: "try-later" };
-      try {
-        return await logFrom(await fetchImpl(target.href, { headers: {} }));
-      } catch {
-        return { status: "try-later" };
-      }
+        const target = redirectTarget(res, from);
+        if (target === null) return { status: "try-later" };
+        if (target.origin === API_BASE) {
+          return hopsLeft === 0 ? { status: "try-later" } : follow(target.href, hopsLeft - 1);
+        }
+        try {
+          return await logFrom(await fetchImpl(target.href, { headers: {} }));
+        } catch {
+          return { status: "try-later" };
+        }
+      };
+      return follow(url, MAX_API_HOPS);
     },
   };
 }
