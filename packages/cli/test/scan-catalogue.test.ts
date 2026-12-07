@@ -258,6 +258,7 @@ describe("flakeslash scan --json: the catalogue", () => {
         ranCommits: 4,
         minutesLost: 3,
         prs: [],
+        repos: [REPO],
         suspect: false,
       },
     ]);

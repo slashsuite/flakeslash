@@ -33,13 +33,8 @@ export interface RankRows {
   compares: StoredCompare[];
 }
 
-export type RankedEntry = RankedIssue & {
-  /** The distinct repos of the entry's counted failures in the window, sorted. */
-  repos: string[];
-};
-
 export interface Ranking {
-  ranked: RankedEntry[];
+  ranked: RankedIssue[];
   unranked: number;
   /** Dismissed issues with a failure on a failed job in the window, in the order the rows give them. */
   dismissed: Issue[];
@@ -51,22 +46,9 @@ const pairKey = (repo: string, base: string, head: string) => JSON.stringify([re
  * The ids of `issues` with a failure that counts in the window, by `rankIssues`'s own rule (a failed job
  * in the window that is not a follow-on), whatever their status: each issue is ranked as if it were open.
  */
-function countedIds(input: RankInput, issues: Issue[], records: JobRecord[]): Set<string> {
+function countedIds(input: RankInput, issues: Issue[]): Set<string> {
   const open: Issue[] = issues.map((issue) => ({ ...issue, status: "potential" }));
-  return new Set(rankIssues({ ...input, issues: open, records }).map((entry) => entry.issue.id));
-}
-
-/** Each issue's repos with a counted failure, asking `rankIssues` one repo at a time. */
-function reposByIssue(input: RankInput, issues: Issue[]): Map<string, string[]> {
-  const byIssue = new Map<string, string[]>();
-  const repos = [...new Set(input.records.map((record) => record.repo))].toSorted();
-  for (const repo of repos) {
-    const records = input.records.filter((record) => record.repo === repo);
-    for (const id of countedIds(input, issues, records)) {
-      byIssue.set(id, [...(byIssue.get(id) ?? []), repo]);
-    }
-  }
-  return byIssue;
+  return new Set(rankIssues({ ...input, issues: open }).map((entry) => entry.issue.id));
 }
 
 export async function rankCatalogue(rows: RankRows, now: string): Promise<Ranking> {
@@ -88,15 +70,11 @@ export async function rankCatalogue(rows: RankRows, now: string): Promise<Rankin
     followOn,
   };
   const { ranked, unranked } = flakeRanking(rankIssues(input));
-  const repos = reposByIssue(
-    input,
-    ranked.map((entry) => entry.issue),
-  );
   const dismissedRows = rows.issues.filter((issue) => issue.status === "dismissed");
   // A dismissed issue shows with any failure on a failed job in the window, a follow-on included.
-  const counted = countedIds({ ...input, followOn: new Set() }, dismissedRows, rows.jobs);
+  const counted = countedIds({ ...input, followOn: new Set() }, dismissedRows);
   return {
-    ranked: ranked.map((entry) => ({ ...entry, repos: repos.get(entry.issue.id) ?? [] })),
+    ranked,
     unranked,
     dismissed: dismissedRows.filter((issue) => counted.has(issue.id)),
   };
