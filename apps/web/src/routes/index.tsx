@@ -15,7 +15,7 @@ import {
   Stack,
   Text,
   TextLink,
-} from "@hackcove/ui-react";
+} from "@slashsuite/ui-react";
 import { batchNotice, orgNotices, scannedText } from "#/lib/scan-health.ts";
 import { type CatalogueEntry, getCatalogue, getSignedIn } from "#/server/fns.ts";
 
@@ -97,9 +97,7 @@ function OrgSection({ org, now }: { org: Org; now: string }) {
   const showDismissed = Route.useSearch().dismissed === 1;
   return (
     <Section title={org.login}>
-      <Text as="span" tone="muted">
-        {scannedText(org.health, now)}
-      </Text>
+      <Text tone="muted">{scannedText(org.health, now)}</Text>
       {orgNotices(org.health).map((notice) => (
         <Text key={notice} tone="danger">
           {notice}
@@ -109,19 +107,17 @@ function OrgSection({ org, now }: { org: Org; now: string }) {
         <EmptyState title="No flake candidates in the last 30 days." level={3} />
       ) : (
         <Card flush>
-          {org.ranked.map((entry, index) => (
-            <CandidateRow key={entry.id} entry={entry} divided={index > 0} />
-          ))}
+          <Stack divided>
+            {org.ranked.map((entry) => (
+              <CandidateRow key={entry.id} entry={entry} />
+            ))}
+          </Stack>
         </Card>
       )}
-      {org.unranked > 0 && (
-        <Text as="span" tone="muted">
-          {unrankedText(org.unranked)}
-        </Text>
-      )}
+      {org.unranked > 0 && <Text tone="muted">{unrankedText(org.unranked)}</Text>}
       {showDismissed && org.dismissed.length > 0 && <Dismissed issues={org.dismissed} />}
       {org.dismissed.length > 0 && (
-        <Text as="span">
+        <Text>
           <TextLink href={showDismissed ? "/" : "/?dismissed=1"}>
             {showDismissed ? "Hide dismissed" : `Show dismissed (${org.dismissed.length})`}
           </TextLink>
@@ -136,10 +132,9 @@ function reposText(repos: string[]): string {
   return repos.length > 3 ? `${shown} +${repos.length - 3} more` : shown;
 }
 
-function CandidateRow({ entry, divided }: { entry: CatalogueEntry; divided: boolean }) {
+function CandidateRow({ entry }: { entry: CatalogueEntry }) {
   return (
     <ListRow
-      divided={divided}
       leading={
         <Text as="span" numeric>
           {entry.rank}
@@ -170,11 +165,11 @@ function Dismissed({ issues }: { issues: { id: string; name: string }[] }) {
         Dismissed
       </SectionHeading>
       <Card flush>
-        {issues.map((issue, index) => (
-          <ListRow key={issue.id} divided={index > 0}>
-            {issue.name}
-          </ListRow>
-        ))}
+        <Stack divided>
+          {issues.map((issue) => (
+            <ListRow key={issue.id}>{issue.name}</ListRow>
+          ))}
+        </Stack>
       </Card>
     </Stack>
   );
