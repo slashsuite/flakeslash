@@ -89,8 +89,9 @@ The e2e shoots the signed-out home page on the desktop and the phone project wit
 (gitignored, and the `web:test-e2e` task's output, so a cache hit restores it). CI's `PixelSlash
 upload` step sends the shots to the PixelSlash server named in the `PIXELSLASH_SERVER` and
 `PIXELSLASH_TOKEN` repository secrets: a pull request's against its base, a push to main's as the
-baseline. Without those secrets (a fork's pull request, or before they are set) the step prints a
-skip notice and passes.
+baseline. The token is an org token, so the step names its project (`--project flakeslash`).
+Without those secrets (a fork's pull request, or before they are set) the step prints a skip notice
+and passes.
 
 **Generated files are not formatted.** `oxfmt` rewrites what it is given, so anything a tool writes
 is excluded in `.oxfmtrc.json`'s `ignorePatterns`: the route tree, `worker-configuration.d.ts` and

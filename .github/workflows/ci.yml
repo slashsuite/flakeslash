@@ -142,9 +142,9 @@ jobs:
             set -- --branch main
           fi
           if [ -f pixelslash-snapshots/manifest.json ]; then
-            bunx pixelslash upload pixelslash-snapshots --server "$PIXELSLASH_SERVER" --token-path "$token_file" "$@"
+            bunx pixelslash upload pixelslash-snapshots --server "$PIXELSLASH_SERVER" --token-path "$token_file" --project flakeslash "$@"
           else
-            bunx pixelslash upload --skipped --server "$PIXELSLASH_SERVER" --token-path "$token_file" "$@"
+            bunx pixelslash upload --skipped --server "$PIXELSLASH_SERVER" --token-path "$token_file" --project flakeslash "$@"
           fi
       # --force: web:test-e2e left a dist built with the e2e env, and a cache hit here would not
       # rebuild it, so the dry run below would check the e2e bundle. --force skips the cache read and
