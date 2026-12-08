@@ -29,7 +29,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      # moon 2.6.5 diffs the head against the base branch before any task runs, even for a plain
+      # moon diffs the head against the base branch before any task runs, even for a plain
       # `moon run`, and the checkout has no local `main`, so it names the remote ref. That needs the
       # full history (fetch-depth: 0 below).
       MOON_BASE: origin/main
@@ -87,7 +87,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      # moon 2.6.5 diffs the head against the base branch before any task runs, even for a plain
+      # moon diffs the head against the base branch before any task runs, even for a plain
       # `moon run`, and the checkout has no local `main`, so it names the remote ref. That needs the
       # full history (fetch-depth: 0 below).
       MOON_BASE: origin/main
