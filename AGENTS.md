@@ -13,7 +13,7 @@ rule and the invariants. Keep it accurate.
 
 ## The gate
 
-A small moon workspace (moon 2.6.5, pinned in the root `package.json`) on Bun workspaces.
+A small moon workspace (moon is pinned in the root `package.json`) on Bun workspaces.
 `.moon/workspace.yml` lists the projects, `.moon/tasks/*.yml` holds what they inherit (shared inputs
 and the Vitest `test` task), and each project has a `moon.yml`. There is no toolchain file: every task
 runs on the system toolchain, so moon never downloads Bun or runs `bun install`. Keep it that way (no
@@ -89,8 +89,9 @@ The e2e shoots the signed-out home page on the desktop and the phone project wit
 (gitignored, and the `web:test-e2e` task's output, so a cache hit restores it). CI's `PixelSlash
 upload` step sends the shots to the PixelSlash server named in the `PIXELSLASH_SERVER` and
 `PIXELSLASH_TOKEN` repository secrets: a pull request's against its base, a push to main's as the
-baseline. Without those secrets (a fork's pull request, or before they are set) the step prints a
-skip notice and passes.
+baseline. The token is an org token, so the step names its project (`--project flakeslash`).
+Without those secrets (a fork's pull request, or before they are set) the step prints a skip notice
+and passes.
 
 **Generated files are not formatted.** `oxfmt` rewrites what it is given, so anything a tool writes
 is excluded in `.oxfmtrc.json`'s `ignorePatterns`: the route tree, `worker-configuration.d.ts` and
