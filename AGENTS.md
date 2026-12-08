@@ -151,8 +151,8 @@ A deploy, a new route, a plan or billing change, and an npm publish each wait fo
    is not usage (an outage, a refused token), 2 on a usage error.
 2. **The CLI writes through `process.stdout` / `process.stderr`**, not `console` (the lint bans it
    outside `scripts/`).
-3. **UI is composed from `@hackcove/ui-react`.** A custom style or component is a flag, not a fix; a
-   reusable gap is filed against the hackcove repo. Keep the Catppuccin credit comment in each
+3. **UI is composed from `@slashsuite/ui-react`.** A custom style or component is a flag, not a fix; a
+   reusable gap is filed against the uislash repo. Keep the Catppuccin credit comment in each
    `styles.css`.
    The local `report.html` that `flakeslash scan` writes is a self-contained file with its own inline
    styles; it is outside this invariant, which covers `apps/` only.

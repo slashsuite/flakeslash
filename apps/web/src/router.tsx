@@ -1,4 +1,4 @@
-import { ErrorPage, type LinkAdapterProps, LinkProvider, NotFound } from "@hackcove/ui-react";
+import { ErrorPage, type LinkAdapterProps, LinkProvider, NotFound } from "@slashsuite/ui-react";
 import {
   Link,
   createRouter as createTanStackRouter,
