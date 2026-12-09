@@ -24,7 +24,7 @@ runs on the system toolchain, so moon never downloads Bun or runs `bun install`.
 | `engine` | `packages/engine` | flake detection |
 | `cli` | `packages/cli` | the `flakeslash` bin: argv, stdout and exit codes, over `@hackcove/flakeslash-engine` |
 | `web` | `apps/web` | the dashboard: TanStack Start on Cloudflare Workers, D1 via Drizzle |
-| `scripts` | `scripts` | `check-slop.ts`, `check-dashes.ts`, `test-tmp-scope.ts`, `personas.ts` (typecheck + lint only) |
+| `scripts` | `scripts` | `check-slop.ts`, `check-dashes.ts`, `test-tmp-scope.ts`, `personas.ts`, and `test/gate-json.test.ts` |
 
 `bunfig.toml` sets `[install] linker = "isolated"` and `globalStore = true`: a package sees its own declared dependencies and
 the root's, not another package's. Declare what a package imports in that package's `package.json`.
@@ -45,6 +45,9 @@ bun run build                     # moon run :build  (cli bundle, web)
 bun run test:e2e                  # moon run :test-e2e  (Playwright, web)
 ```
 
+`gate.json` at the root lists the same steps as CI's `gate` job, in the same order, and
+`scripts/test/gate-json.test.ts` fails when the two differ.
+
 `bun run audit` ignores one advisory, GHSA-67mh-4wv8-2f99 (esbuild 0.18.20 via drizzle-kit 0.31 >
 @esbuild-kit/core-utils): it affects only esbuild's dev `serve`, which that path never starts. It goes when
 drizzle-kit 1.0 is stable. The root `overrides` lifts `ws` to ^8.23.0 for GHSA-37g9-w4hg-h9qr: miniflare and
@@ -64,8 +67,8 @@ environment, deployable from `main` only). Locally moon only downloads
 input to every task, so a change to the engine re-runs every project's tasks. In CI, `moon run`
 diffs against the base branch before it runs anything, so each job that runs moon checks out the
 full history and sets `MOON_BASE: origin/main`. Lint rules are all errors; fix the code, do not disable a
-rule. A TODO carries an issue: `TODO(#123)`. Tests live in `packages/*/test/` and
-`apps/*/src/**/*.test.ts` and run with `bun --bun vitest`.
+rule. A TODO carries an issue: `TODO(#123)`. Tests live in `packages/*/test/`,
+`scripts/test/` and `apps/*/src/**/*.test.ts` and run with `bun --bun vitest`.
 
 Both e2e tasks are cached: a repeat run on unchanged code is a hit (locally and from the remote cache
 in CI), a failed run is never cached, and `--force` reruns it.
