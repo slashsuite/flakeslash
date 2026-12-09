@@ -9,7 +9,7 @@ after `bun install` at the repo root.
 wrangler reads two variables from the environment. No `wrangler login` is needed:
 
 ```bash
-export CLOUDFLARE_API_TOKEN=...   # a token that can edit Workers, D1 and the zone's routes
+export CLOUDFLARE_API_TOKEN=...   # can edit Workers, D1 and the zone's routes, and read Workers Observability
 export CLOUDFLARE_ACCOUNT_ID=...
 ```
 
@@ -127,6 +127,23 @@ Each batch (one every 10 minutes) scans a few repos, the one scanned longest ago
 the next hours, and a long history takes several batches per repo. Workers Logs (on, through `observability`) show each
 batch's line, and any `exceededCpu` or D1 limit error. The page itself says when a scan has gone
 wrong: see the next section.
+
+To look for `exceededCpu` after a deploy without the dashboard, query Workers Logs through the API.
+The token needs the Workers Observability Read permission. This reads the last 24 hours:
+
+```bash
+TO=$(($(date +%s) * 1000)); FROM=$((TO - 86400000))
+curl -s -X POST "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/observability/telemetry/query" \
+  -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"queryId":"exceeded-cpu","view":"events","limit":100,"timeframe":{"from":'$FROM',"to":'$TO'},
+       "parameters":{"filters":[
+         {"key":"$metadata.service","operation":"eq","type":"string","value":"flakeslash-web"},
+         {"key":"$workers.outcome","operation":"eq","type":"string","value":"exceededCpu"}]}}' \
+  | jq '.result.events.events | length'
+```
+
+Set `FROM` to the deploy time to check only the new version. Any count above 0 is a batch that ran out of CPU.
+Drop the `$workers.outcome` filter to see that the query reads the Worker's events at all.
 
 ## When scanning goes wrong
 
