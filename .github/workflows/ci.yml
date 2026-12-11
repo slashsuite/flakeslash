@@ -11,8 +11,7 @@ name: CI
 # about the 401 and runs on its local cache.
 
 # The schedule and workflow_dispatch runs gate main between pushes, so a new advisory that
-# `bun run audit` reports shows up the day it is published, not on the next pull request. They read
-# the moon cache with the read token and skip the PixelSlash upload (it reports on a PR or a push).
+# `bun run audit` reports shows up the day it is published, not on the next pull request.
 on:
   pull_request:
   push:
