@@ -25,11 +25,11 @@
     "audit": "bun audit --ignore=GHSA-67mh-4wv8-2f99"
   },
   "devDependencies": {
-    "@moonrepo/cli": "2.6.6",
+    "@moonrepo/cli": "2.6.8",
     "@types/bun": "catalog:",
-    "knip": "6.49.0",
-    "oxfmt": "0.80.0",
-    "oxlint": "1.95.0",
+    "knip": "6.53.0",
+    "oxfmt": "0.81.0",
+    "oxlint": "1.96.0",
     "oxlint-tsgolint": "7.0.2009",
     "typescript": "7.0.2",
     "vitest": "catalog:"
