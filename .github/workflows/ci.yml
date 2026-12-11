@@ -10,10 +10,15 @@ name: CI
 # `moon-cache-write` environment that only main may deploy from. A fork sends no token; moon warns
 # about the 401 and runs on its local cache.
 
+# The schedule and workflow_dispatch runs gate main between pushes, so a new advisory that
+# `bun run audit` reports shows up the day it is published, not on the next pull request.
 on:
   pull_request:
   push:
     branches: [main]
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
 
 permissions:
   contents: read
