@@ -23,6 +23,12 @@ const gate = record(record(ci.jobs).gate);
 const report = record(record(audit.jobs).audit);
 const local = record(JSON.parse(readFileSync(join(root, "gate.json"), "utf8")));
 
+function allowsFailure(entry: Record<string, unknown>) {
+  const value = entry["continue-on-error"] ?? false;
+  if (typeof value !== "boolean") throw new Error("Expected boolean continue-on-error");
+  return value;
+}
+
 function commands(job: Record<string, unknown>) {
   if (!Array.isArray(job.steps)) throw new Error("Missing steps");
   return job.steps
@@ -32,7 +38,7 @@ function commands(job: Record<string, unknown>) {
       if (typeof step.run !== "string") throw new Error("Missing command");
       expect(step["working-directory"]).toBeUndefined();
       expect(step.if).toBeUndefined();
-      return { run: step.run.trim(), allowed: step["continue-on-error"] ?? false };
+      return { run: step.run.trim(), allowed: allowsFailure(step) };
     });
 }
 
@@ -40,7 +46,7 @@ function commands(job: Record<string, unknown>) {
 function exitCode(job: Record<string, unknown>, exits: Record<string, number>) {
   for (const step of commands(job)) {
     const code = exits[step.run] ?? 0;
-    if (code && !step.allowed && !job["continue-on-error"]) return code;
+    if (code && !step.allowed && !allowsFailure(job)) return code;
   }
   return 0;
 }
@@ -52,9 +58,16 @@ test("gate.json runs what CI's gate job runs, in the same order", () => {
 test("an advisory cannot block either gate, but a test failure blocks both", () => {
   for (const job of [gate, local]) {
     expect(commands(job).map((step) => step.run)).not.toContain("bun run audit");
-    expect(exitCode(job, { "bun run audit": 1 })).toBe(0);
     expect(exitCode(job, { "bun run test": 2 })).toBe(2);
   }
+});
+
+test("continue-on-error applies only to the allowed failure", () => {
+  const advisory = { run: "bun run audit", "continue-on-error": true };
+  const job = { steps: [advisory, { run: "bun run test" }] };
+  expect(exitCode(job, { "bun run audit": 1 })).toBe(0);
+  expect(exitCode(job, { "bun run audit": 1, "bun run test": 2 })).toBe(2);
+  expect(exitCode({ ...job, "continue-on-error": true }, { "bun run test": 2 })).toBe(0);
 });
 
 test("daily and manual audits on main surface failures", () => {
