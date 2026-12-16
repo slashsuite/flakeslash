@@ -10,8 +10,8 @@ name: CI
 # `moon-cache-write` environment that only main may deploy from. A fork sends no token; moon warns
 # about the 401 and runs on its local cache.
 
-# The schedule and workflow_dispatch runs gate main between pushes, so a new advisory that
-# `bun run audit` reports shows up the day it is published, not on the next pull request.
+# Scheduled and manual runs keep checking the build and tests between pushes.
+# Dependency advisories are reported separately in audit.yml.
 on:
   pull_request:
   push:
@@ -48,7 +48,6 @@ jobs:
           bun-version-file: .tool-versions
       - run: bun scripts/check-workflows.ts .github/workflows/*.yml
       - run: bun install --frozen-lockfile
-      - run: bun run audit
       - run: bun run typecheck
         env: &moon-remote-token
           MOON_REMOTE_TOKEN: ${{ github.event_name == 'push' && secrets.MOON_CACHE_WRITE_TOKEN || secrets.MOON_CACHE_READ_TOKEN }}
