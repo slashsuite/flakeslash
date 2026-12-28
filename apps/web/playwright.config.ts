@@ -59,9 +59,9 @@ export default defineConfig({
               "rm -rf .wrangler/e2e",
               "mkdir -p .wrangler/e2e/tmp",
               "bun run build",
-              "wrangler d1 migrations apply DB --local --env e2e --persist-to .wrangler/e2e",
+              "wrangler d1 --config wrangler.d1.json migrations apply DB --local --env e2e --persist-to .wrangler/e2e",
               "bun e2e/seed.ts .wrangler/e2e/seed.sql",
-              "wrangler d1 execute DB --local --env e2e --persist-to .wrangler/e2e --file .wrangler/e2e/seed.sql",
+              "wrangler d1 --config wrangler.d1.json execute DB --local --env e2e --persist-to .wrangler/e2e --file .wrangler/e2e/seed.sql",
               `vite preview --host ${HOST} --port ${APP_PORT} --strictPort`,
             ].join(" && "),
             env: {

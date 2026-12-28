@@ -150,11 +150,11 @@ jobs:
           else
             bunx pixelslash upload --skipped --server "$PIXELSLASH_SERVER" --token-path "$token_file" --project flakeslash "$@"
           fi
-      # --force: web:test-e2e left a dist built with the e2e env, and a cache hit here would not
+      # --force: web:test-e2e left output built with the e2e env, and a cache hit here would not
       # rebuild it, so the dry run below would check the e2e bundle. --force skips the cache read and
       # still uploads on main.
       - run: bunx moon run web:build --force
         env: *moon-remote-token
       - name: Web deploy dry run
         working-directory: apps/web
-        run: bunx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/fl-web-dry"
+        run: bunx cf deploy --dry-run --prebuilt

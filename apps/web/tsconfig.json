@@ -1,7 +1,14 @@
 {
   "extends": "../../tsconfig.base.json",
   "include": ["**/*.ts", "**/*.tsx"],
-  "exclude": ["node_modules", "dist", ".wrangler", "test-results", "playwright-report"],
+  "exclude": [
+    "node_modules",
+    ".cloudflare",
+    "dist",
+    ".wrangler",
+    "test-results",
+    "playwright-report"
+  ],
   "compilerOptions": {
     "target": "ES2023",
     "jsx": "react-jsx",

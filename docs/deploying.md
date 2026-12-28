@@ -6,7 +6,7 @@ after `bun install` at the repo root.
 
 ## Credentials
 
-wrangler reads two variables from the environment. No `wrangler login` is needed:
+The cf CLI and Wrangler read two variables from the environment. No `wrangler login` is needed:
 
 ```bash
 export CLOUDFLARE_API_TOKEN=...   # can edit Workers, D1 and the zone's routes, and read Workers Observability
@@ -21,7 +21,8 @@ Keep both out of the tree: set them from your password manager or a file outside
 bunx wrangler d1 create flakeslash
 ```
 
-Put the id it prints in `wrangler.jsonc`, as the `database_id` of the top-level `d1_databases` entry.
+Put the id it prints in `cloudflare.config.ts`, in the production `bindings.d1` id.
+Also update the top-level `database_id` in `wrangler.d1.json`. This file keeps the Drizzle migration directory, provides Wrangler types and records the deployment contract checked after each Vite build. Keep its production values in sync when changing the App, domain or schedules.
 Leave the one under `env.e2e` alone: the browser tests use a local database.
 
 ## 2. The GitHub App
@@ -54,14 +55,14 @@ An App name is unique on GitHub, so pick another if that one is taken. `public: 
 installable on its owner's account only.
 
 Put the App's id in `GITHUB_APP_ID` and its client id in `GITHUB_APP_CLIENT_ID`, both under the
-top-level `vars` of `wrangler.jsonc`. They are public values.
+Worker `env` of `cloudflare.config.ts`. They are public values.
 
 ## 3. The domain
 
-Add the hostname to `wrangler.jsonc` as a custom domain:
+Add the hostname to `cloudflare.config.ts` as a custom domain:
 
-```jsonc
-"routes": [{ "pattern": "<host>", "custom_domain": true }],
+```ts
+domains: e2e ? [] : ["<host>"],
 ```
 
 The zone must be on the same Cloudflare account. Cloudflare creates the DNS record and the
@@ -70,31 +71,35 @@ deploy then fails with "hostname already has a DNS record".
 
 ## 4. The secrets
 
-`wrangler.jsonc` lists them under `secrets.required`, so `wrangler deploy` refuses until all three are
-set, the first deploy included. Set them first: `wrangler secret put` reads each value from stdin,
+`cloudflare.config.ts` declares three required `bindings.secret()` entries. Set them first: `wrangler secret put` reads each value from stdin,
 and offers to create the Worker when it does not exist yet.
 
 ```bash
-bunx wrangler secret put GITHUB_APP_CLIENT_SECRET   # the App's client secret
-bunx wrangler secret put GITHUB_APP_PRIVATE_KEY     # the App's private key, the whole PEM
-openssl rand -base64 32 | bunx wrangler secret put TOKEN_KEY
+bunx wrangler secret put --config wrangler.d1.json GITHUB_APP_CLIENT_SECRET   # the App's client secret
+bunx wrangler secret put --config wrangler.d1.json GITHUB_APP_PRIVATE_KEY     # the App's private key, the whole PEM
+openssl rand -base64 32 | bunx wrangler secret put --config wrangler.d1.json TOKEN_KEY
 ```
 
 `TOKEN_KEY` seals the GitHub tokens a session keeps. Changing it signs everyone out.
 
 ## 5. Migrations, then the deploy
 
+Build from a clean checkout with the e2e variables unset. The build verifies the Worker in
+`.cloudflare/output` against the deployment contract, including the Worker source map.
+For an offline check run `bunx cf deploy --dry-run --prebuilt` after the build. Always rebuild
+after browser tests because they leave an isolated test Worker in the same output directory.
+
 ```bash
-bunx wrangler d1 migrations apply DB --remote
+bunx wrangler d1 migrations apply DB --config wrangler.d1.json --remote
 bun run build
-bunx wrangler deploy
+bunx cf deploy --prebuilt
 ```
 
 Apply the migrations before every deploy that brings new ones.
 
 ## Sizing
 
-The scan's bounds are vars in `wrangler.jsonc`: `SCAN_REQUEST_BUDGET` (GitHub requests per batch),
+The scan's bounds are vars in `cloudflare.config.ts`: `SCAN_REQUEST_BUDGET` (GitHub requests per batch),
 `SCAN_REPOS_PER_BATCH`, and `SCAN_D1_CAP` (D1 statements per batch, 950 when unset). The values in the
 repo are sized for Cloudflare's Workers Paid plan: 200 GitHub requests, 20 repos and 950 D1 statements
 a batch, within 10,000 subrequests and 1,000 D1 queries per invocation (a batch of statements is one
@@ -173,7 +178,7 @@ listed the installation but answered 401 or 404 for its token, or its repo list.
 `skipped installation <id>`. If the App was uninstalled or the installation is broken, install the
 App on the account again. A private key that no longer matches the App fails every installation at
 once: generate a new key in the App's settings and set it again with
-`bunx wrangler secret put GITHUB_APP_PRIVATE_KEY`.
+`bunx wrangler secret put --config wrangler.d1.json GITHUB_APP_PRIVATE_KEY`.
 
 **"GitHub refused FlakeSlash access to this installation. Check the App's permissions."** GitHub
 answered 403 for the installation's token or its repo list, and not as a rate limit: usually
@@ -188,7 +193,7 @@ organisation's repos get no token and are not scanned. Install the App on the ac
 
 **"Scanning has not run since <time>."** No batch has run for more than 30 minutes, while one should
 run every 10. Check that the Worker still has its cron triggers (the dashboard's Worker, Settings,
-Triggers, or `triggers.crons` in `wrangler.jsonc`, then deploy), and read Workers Logs around that
+Triggers, or `triggers.scheduled` in `cloudflare.config.ts`, then deploy), and read Workers Logs around that
 time for an `exceededCpu` error, `the GitHub App is not configured` or `the hourly scan failed:`.
 
 **"The last scan could not run."** The last batch ran but could not list the App's installations,

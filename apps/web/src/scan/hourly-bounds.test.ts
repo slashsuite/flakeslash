@@ -1,5 +1,5 @@
 /**
- * The batch's bounds at the values in `wrangler.jsonc`, sized for Cloudflare's Workers Paid plan: 10,000
+ * The batch's bounds at the values in `wrangler.d1.json`, sized for Cloudflare's Workers Paid plan: 10,000
  * subrequests and 1,000 D1 queries per invocation (a `db.batch()` counts as one query), 30 seconds of
  * CPU for a Cron Trigger that runs more often than once an hour, as the scan's (every 10 minutes) does; that
  * is read from Workers Logs after a deploy. Every batch makes at most `SCAN_REQUEST_BUDGET` GitHub
@@ -9,7 +9,7 @@
  * reads new logs meets it (each new log costs about four statements), stops there, and the next batch
  * carries on, so a backfill takes more batches but loses nothing.
  */
-import { readFileSync } from "node:fs";
+import config from "../../wrangler.d1.json";
 import { scanRepo } from "@hackcove/flakeslash-engine";
 import { describe, expect, it } from "vitest";
 import {
@@ -38,20 +38,9 @@ const ORG = 1;
 const START = Date.parse("2026-11-15T12:00:00Z");
 const hour = (n: number) => new Date(START + n * 60 * 60 * 1000);
 
-/** A var's value in `wrangler.jsonc`, the same at the top level and in `env.e2e`. */
-function wranglerVar(name: string): number {
-  const config = readFileSync(new URL("../../wrangler.jsonc", import.meta.url), "utf8");
-  const values = [...config.matchAll(new RegExp(`"${name}": (\\d+)`, "g"))].map((m) =>
-    Number(m[1]),
-  );
-  expect(values).toHaveLength(2);
-  expect(new Set(values).size).toBe(1);
-  return values[0] ?? 0;
-}
-
-const budget = wranglerVar("SCAN_REQUEST_BUDGET");
-const reposPerBatch = wranglerVar("SCAN_REPOS_PER_BATCH");
-const cap = wranglerVar("SCAN_D1_CAP");
+const budget = config.vars.SCAN_REQUEST_BUDGET;
+const reposPerBatch = config.vars.SCAN_REPOS_PER_BATCH;
+const cap = config.vars.SCAN_D1_CAP;
 
 /**
  * A database and a batch runner that counts D1 statements and GitHub requests per batch. In a batch the
@@ -176,7 +165,7 @@ function busyHistory(repo: string, runs: number, now: Date): Record<string, Repl
   return routes;
 }
 
-describe("the batch's bounds at the values in wrangler.jsonc", () => {
+describe("the batch's bounds at the values in wrangler.d1.json", () => {
   it("fit Workers Paid", () => {
     expect({ budget, reposPerBatch, cap }).toEqual({ budget: 200, reposPerBatch: 20, cap: 950 });
   });

@@ -8,16 +8,16 @@
   },
   "scripts": {
     "dev": "vite dev --port 3000",
-    "build": "vite build",
+    "build": "vite build && bun check-output.ts",
     "preview": "vite preview",
     "typecheck": "tsr generate && tsc --noEmit",
     "test": "bun --bun vitest run",
     "test:e2e": "playwright test",
     "test:smoke": "playwright test --project smoke",
     "db:generate": "node --preserve-symlinks --preserve-symlinks-main ../../node_modules/.bun/node_modules/drizzle-kit/bin.cjs generate",
-    "db:migrate:local": "wrangler d1 migrations apply DB --local",
-    "deploy": "bun run build && wrangler deploy",
-    "cf-typegen": "wrangler types --strict-vars=false"
+    "db:migrate:local": "wrangler d1 --config wrangler.d1.json migrations apply DB --local",
+    "deploy": "bun run build && FLAKESLASH_E2E=0 bun check-output.ts && cf deploy --prebuilt",
+    "cf-typegen": "wrangler types --config wrangler.d1.json --strict-vars=false"
   },
   "dependencies": {
     "@hackcove/flakeslash-engine": "workspace:*",
@@ -33,7 +33,7 @@
     "wrangler": "^4.176.0"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "^1.72.1",
+    "@cloudflare/vite-plugin": "2.2.3",
     "@playwright/test": "1.66.1",
     "@slashsuite/pixelslash": "^0.11.1",
     "@slashsuite/pixelslash-playwright": "^0.1.0",
@@ -42,6 +42,7 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "cf": "1.4.0",
     "drizzle-kit": "^0.31.11",
     "vite": "^8.4.4",
     "vitest": "catalog:"
