@@ -33,7 +33,7 @@
     "wrangler": "^4.176.0"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "^1.72.1",
+    "@cloudflare/vite-plugin": "^2.2.3",
     "@playwright/test": "1.66.1",
     "@slashsuite/pixelslash": "^0.11.1",
     "@slashsuite/pixelslash-playwright": "^0.1.0",
