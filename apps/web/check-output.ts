@@ -1,5 +1,3 @@
-// Compare the actual prebuilt Worker to the pre-migration contract retained for
-// Wrangler migrations and type generation. Run after both builds, before preview or deploy.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { HOST, STUB_PORT } from "./e2e/ports.ts";

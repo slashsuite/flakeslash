@@ -91,8 +91,7 @@ after browser tests because they leave an isolated test Worker in the same outpu
 
 ```bash
 bunx wrangler d1 migrations apply DB --config wrangler.d1.json --remote
-bun run build
-bunx cf deploy --prebuilt
+bun run deploy
 ```
 
 Apply the migrations before every deploy that brings new ones.
