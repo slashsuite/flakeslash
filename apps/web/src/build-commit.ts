@@ -6,8 +6,8 @@ import { execFileSync } from "node:child_process";
  *
  * `BUILD_COMMIT` wins when set, for a build made outside a git checkout. Otherwise it is `git rev-parse HEAD`,
  * with `-dirty` when `git status --porcelain` lists anything. The moon `build` task lists BUILD_COMMIT as an input,
- * so a build that sets it does not reuse a cached dist/; CI does not set it yet, so a cache hit on main can still
- * restore a dist naming an older sha. The deploy runs `bun run build` and `bunx wrangler deploy`
+ * so a build that sets it does not reuse a cached output; CI does not set it yet, so a cache hit on main can still
+ * restore an output naming an older sha. The deploy runs `bun run build` and `bunx cf deploy --prebuilt`
  * from a clean checkout (docs/deploying.md), so the sha is that checkout's HEAD and no moon cache is in that path.
  */
 

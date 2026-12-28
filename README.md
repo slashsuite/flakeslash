@@ -37,7 +37,7 @@ bun run dev                # http://localhost:3000
 
 It starts with no `.dev.vars`: the signed-out home page works as is. Pages that need sign-in need the
 GitHub App's dev vars in `apps/web/.dev.vars` (gitignored): `GITHUB_APP_CLIENT_SECRET`,
-`GITHUB_APP_PRIVATE_KEY` and `TOKEN_KEY`, with the App id and client id set in `wrangler.jsonc`.
+`GITHUB_APP_PRIVATE_KEY` and `TOKEN_KEY`, with the App id and client id set in `cloudflare.config.ts`.
 [`docs/deploying.md`](docs/deploying.md) says how to create the App.
 
 See [`AGENTS.md`](AGENTS.md) for the full gate and [`CONTRIBUTING.md`](CONTRIBUTING.md) for how to

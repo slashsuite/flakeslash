@@ -1,0 +1,68 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "flakeslash-web",
+  "compatibility_date": "2025-09-02",
+  "compatibility_flags": ["nodejs_compat"],
+  "main": "src/server.ts",
+  "observability": {
+    "enabled": true
+  },
+  "upload_source_maps": true,
+  "routes": [
+    {
+      "pattern": "flakeslash.slashslash.build",
+      "custom_domain": true
+    }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "flakeslash",
+      "database_id": "4a8f9147-cba1-4040-925b-2f90ccff31a9",
+      "migrations_dir": "drizzle"
+    }
+  ],
+  "secrets": {
+    "required": ["GITHUB_APP_CLIENT_SECRET", "TOKEN_KEY", "GITHUB_APP_PRIVATE_KEY"]
+  },
+  "triggers": {
+    "crons": ["5,15,25,35,45,55 * * * *", "30 3 * * *"]
+  },
+  "vars": {
+    "GITHUB_APP_CLIENT_ID": "Iv23liA7FCdQbymsYJy5",
+    "GITHUB_OAUTH_BASE": "https://github.com",
+    "GITHUB_API_BASE": "https://api.github.com",
+    "GITHUB_APP_ID": "5771126",
+    "SCAN_REQUEST_BUDGET": 200,
+    "SCAN_REPOS_PER_BATCH": 20,
+    "SCAN_D1_CAP": 950
+  },
+  "env": {
+    "e2e": {
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "flakeslash",
+          "database_id": "00000000-0000-0000-0000-000000000000",
+          "migrations_dir": "drizzle"
+        }
+      ],
+      "vars": {
+        "GITHUB_APP_CLIENT_ID": "",
+        "GITHUB_OAUTH_BASE": "https://github.com",
+        "GITHUB_API_BASE": "https://api.github.com",
+        "GITHUB_APP_ID": "",
+        "SCAN_REQUEST_BUDGET": 200,
+        "SCAN_REPOS_PER_BATCH": 20,
+        "SCAN_D1_CAP": 950
+      },
+      "routes": [],
+      "secrets": {
+        "required": []
+      },
+      "triggers": {
+        "crons": []
+      }
+    }
+  }
+}

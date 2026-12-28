@@ -6,7 +6,7 @@ import type { BatchDb } from "./d1-store.ts";
 import * as schema from "./schema.ts";
 
 const MIGRATIONS = new URL("../../drizzle/", import.meta.url);
-const CONFIG = fileURLToPath(new URL("../../wrangler.jsonc", import.meta.url));
+const CONFIG = fileURLToPath(new URL("../../wrangler.d1.json", import.meta.url));
 
 /**
  * A fresh local D1 (miniflare, through wrangler) with the real migrations applied. Slower than
@@ -19,7 +19,11 @@ export async function d1Db(): Promise<{
   d1: D1Database;
   dispose: () => Promise<void>;
 }> {
-  const proxy = await getPlatformProxy<{ DB: D1Database }>({ configPath: CONFIG, persist: false });
+  const proxy = await getPlatformProxy<{ DB: D1Database }>({
+    configPath: CONFIG,
+    environment: "e2e",
+    persist: false,
+  });
   // The migrations in order, one statement after another.
   const statements = readdirSync(MIGRATIONS)
     .filter((f) => f.endsWith(".sql"))

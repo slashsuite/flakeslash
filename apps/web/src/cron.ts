@@ -1,4 +1,4 @@
-/** Which job a cron trigger runs. Its strings are the `triggers.crons` of `wrangler.jsonc`. */
+/** Which job a cron trigger runs. Its strings are the `triggers.scheduled` of `cloudflare.config.ts`. */
 import { expireAll } from "#/expire/daily.ts";
 import { scheduled, type ScanEnv } from "#/scan/hourly.ts";
 
