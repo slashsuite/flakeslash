@@ -8,6 +8,8 @@ After web e2e, restore the production build with `bunx moon run web:build --forc
 
 Keep Moon on system tools with automatic installs disabled. Declare dependencies in each importing package. Exclude generated files from formatting. Use `scripts/test-tmp-scope.ts` for new test projects and `$TMPDIR` for scratch. Include an issue reference in TODOs.
 
+Only main push CI may write to the Moon remote cache. Use read-only cache access locally and in PR CI.
+
 Use `bun run audit` to check dependency advisories. The [scheduled audit](.github/workflows/audit.yml) runs separately on main and does not gate PRs.
 
 ## Visual check
@@ -22,7 +24,7 @@ Follow the [deployment](docs/deploying.md) and [npm release](docs/releasing.md) 
 
 ## Landing
 
-Land through a PR, never by pushing to main. Check against current `origin/main` before pushing. Use Conventional Commit subjects with an area scope and retain the subject on squash. Stage all intended files explicitly or with `git add -A`. Omit AI attribution and `Co-Authored-By` trailers from commits and PRs.
+Land through a PR, never by pushing to main. Rebase onto current `origin/main` before pushing. Use the [Conventional Commit types](CONTRIBUTING.md#pull-requests) with an area scope and retain the subject on squash. Stage all intended files explicitly or with `git add -A`. Omit AI attribution and `Co-Authored-By` trailers from commits and PRs.
 
 When changing product behavior, hosting or licensing, update [FACTS.md](FACTS.md) and bump its “Checked against” line in the same PR.
 
